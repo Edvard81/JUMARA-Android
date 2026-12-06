@@ -254,8 +254,7 @@ private fun HeroCard(onClick: () -> Unit) {
                     Text("JUMARA GAZDASÁGI KÖZPONT", color = Lime, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 }
                 Spacer(Modifier.height(13.dp))
-                Text("Minden, ami a
-gazdaságodhoz kell.", color = Color.White, fontSize = 25.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold)
+                Text("Minden, ami a\ngazdaságodhoz kell.", color = Color.White, fontSize = 25.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
                 Text("Területek, munkák, gépek és pénzügyek – egyetlen alkalmazásban.", color = Color(0xFFD5E2D9), fontSize = 12.sp, lineHeight = 18.sp)
                 Spacer(Modifier.height(17.dp))
