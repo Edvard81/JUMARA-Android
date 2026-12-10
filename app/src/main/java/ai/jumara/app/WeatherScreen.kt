@@ -358,39 +358,164 @@ private fun OverviewContent(data: WeatherSnapshot) {
 
 @Composable
 private fun RadarContent(latitude: Double, longitude: Double) {
-    SectionCard("Csapadékradar – aktuális radarkép") {
-        Text("A térképen a legfrissebb elérhető radar-kép látható. Ez nem jövőbeli csapadék-előrejelzés.", color = MeteoMuted, fontSize = 10.sp)
+    SectionCard("Élő csapadékradar és rövid távú előrejelzés") {
+        Text(
+            "Lejátszható radarelőzmény és legfeljebb 60 perces mozgásbecslés. Az előrejelzés kísérleti, a távolabbi képkockák bizonytalanabbak.",
+            color = MeteoMuted,
+            fontSize = 10.sp
+        )
         AndroidView(
-            modifier = Modifier.fillMaxWidth().height(330.dp),
+            modifier = Modifier.fillMaxWidth().height(470.dp),
             factory = { context ->
                 WebView(context).apply {
                     webViewClient = WebViewClient()
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
+                    settings.loadsImagesAutomatically = true
                     setBackgroundColor(android.graphics.Color.WHITE)
                     val html = """
-                        <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1.0">
+                        <!doctype html>
+                        <html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
                         <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
                         <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-                        <style>html,body,#map{height:100%;margin:0;padding:0}</style></head><body><div id="map"></div>
-                        <script>
-                        const map=L.map('map').setView([$latitude,$longitude],8);
-                        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(map);
-                        L.marker([$latitude,$longitude]).addTo(map).bindPopup('Kiválasztott hely').openPopup();
-                        fetch('https://api.rainviewer.com/public/weather-maps.json').then(r=>r.json()).then(d=>{
-                          const f=d.radar&&d.radar.past&&d.radar.past.length?d.radar.past[d.radar.past.length-1]:null;
-                          if(f){L.tileLayer(d.host+f.path+'/256/{z}/{x}/{y}/2/1_1.png',{opacity:0.65,maxNativeZoom:7,attribution:'Radar: <a href="https://www.rainviewer.com/">RainViewer</a>'}).addTo(map);}
-                        }).catch(()=>{});
-                        </script></body></html>
+                        <style>
+                          *{box-sizing:border-box} html,body{height:100%;margin:0;font-family:Arial,sans-serif;background:#f4f6ef;color:#173d2f}
+                          #toolbar{height:74px;padding:7px 9px;background:#fff;display:flex;flex-direction:column;gap:5px}
+                          #top{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700}
+                          #status{font-size:10px;color:#68786e;font-weight:400;flex:1}
+                          button{border:0;border-radius:9px;padding:7px 12px;background:#173d2f;color:white;font-weight:700}
+                          #timeline{width:100%;accent-color:#347d9f;margin:0}
+                          #labels{display:flex;justify-content:space-between;font-size:9px;color:#718078}
+                          #map{height:calc(100% - 74px);width:100%}
+                          .leaflet-control-attribution{font-size:8px!important}
+                          .storm-label{font-size:10px;font-weight:bold;color:#173d2f}
+                        </style></head>
+                        <body>
+                          <div id="toolbar">
+                            <div id="top">
+                              <button id="play">▶ Lejátszás</button>
+                              <button id="latest">Most</button>
+                              <span id="status">Radaradatok betöltése…</span>
+                            </div>
+                            <input id="timeline" type="range" min="0" max="0" value="0" step="1"/>
+                            <div id="labels"><span>2 órája</span><span>Most → +60 perc</span></div>
+                          </div>
+                          <div id="map"></div>
+                          <script>
+                            (function(){
+                              const API='https://api.librewxr.net';
+                              const lat=$latitude, lon=$longitude;
+                              const map=L.map('map',{zoomControl:true}).setView([lat,lon],8);
+                              L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+                                maxZoom:18,attribution:'© OpenStreetMap'
+                              }).addTo(map);
+                              L.marker([lat,lon]).addTo(map).bindPopup('Kiválasztott időjárási hely').openPopup();
+                              let frames=[], activeLayer=null, cellLayer=null, timer=null, selected=0, lastObserved=0;
+                              const slider=document.getElementById('timeline');
+                              const status=document.getElementById('status');
+                              const playButton=document.getElementById('play');
+                              function timeLabel(seconds){
+                                return new Date(seconds*1000).toLocaleTimeString('hu-HU',{hour:'2-digit',minute:'2-digit'});
+                              }
+                              function drawFrame(index){
+                                if(!frames.length)return;
+                                selected=Math.max(0,Math.min(index,frames.length-1));
+                                const frame=frames[selected];
+                                if(activeLayer)map.removeLayer(activeLayer);
+                                const url=frame.host+frame.path+'/256/{z}/{x}/{y}/10/1_1.png?arrows=dark&cells=dark';
+                                activeLayer=L.tileLayer(url,{opacity:0.78,maxNativeZoom:12,maxZoom:18,
+                                  attribution:'Radar és mozgásbecslés: <a href="https://librewxr.net/">LibreWXR</a>'}).addTo(map);
+                                slider.value=String(selected);
+                                const isForecast=frame.kind==='forecast';
+                                const offset=isForecast?Math.max(0,Math.round((frame.time-lastObserved)/60)):0;
+                                status.textContent=(isForecast?'ELŐREJELZÉS +'+offset+' perc':'Megfigyelés '+timeLabel(frame.time))+
+                                  ' · '+timeLabel(frame.time);
+                              }
+                              function stop(){if(timer){clearInterval(timer);timer=null;}playButton.textContent='▶ Lejátszás';}
+                              function start(){
+                                if(!frames.length)return;
+                                if(timer){stop();return;}
+                                if(selected>=frames.length-1)drawFrame(0);
+                                playButton.textContent='Ⅱ Szünet';
+                                timer=setInterval(function(){
+                                  const next=selected+1;
+                                  if(next>=frames.length){stop();return;}
+                                  drawFrame(next);
+                                },650);
+                              }
+                              playButton.addEventListener('click',start);
+                              slider.addEventListener('input',function(){stop();drawFrame(Number(slider.value));});
+                              document.getElementById('latest').addEventListener('click',function(){
+                                stop();
+                                let index=frames.findIndex(f=>f.kind==='forecast');
+                                drawFrame(index<0?frames.length-1:index);
+                              });
+                              async function loadCells(){
+                                try{
+                                  const response=await fetch(API+'/v2/storm-cells?lat='+lat+'&lon='+lon+'&radius_km=120',{cache:'no-store'});
+                                  if(!response.ok)throw new Error('storm cells '+response.status);
+                                  const geo=await response.json();
+                                  if(cellLayer)map.removeLayer(cellLayer);
+                                  cellLayer=L.geoJSON(geo,{
+                                    pointToLayer:function(feature,point){
+                                      return L.circleMarker(point,{radius:7,color:'#8c3b24',weight:2,fillColor:'#f2a33a',fillOpacity:0.9});
+                                    },
+                                    onEachFeature:function(feature,layer){
+                                      const p=feature.properties||{};
+                                      const speed=p.motion_speed_kmh==null?'nincs adat':Math.round(p.motion_speed_kmh)+' km/h';
+                                      const heading=p.motion_heading_deg==null?'nincs adat':Math.round(p.motion_heading_deg)+'°';
+                                      layer.bindPopup('<b>Zivatarcella</b><br>Max. reflektivitás: '+(p.max_dbz??'—')+' dBZ<br>Mozgás: '+speed+'<br>Irány: '+heading);
+                                    }
+                                  }).addTo(map);
+                                }catch(e){status.textContent+=' · cellaadat nem elérhető';}
+                              }
+                              async function refresh(){
+                                try{
+                                  const response=await fetch(API+'/public/weather-maps.json?ts='+Date.now(),{cache:'no-store'});
+                                  if(!response.ok)throw new Error('radar metadata '+response.status);
+                                  const data=await response.json();
+                                  const host=(data.host||API).replace(/\/$/,'');
+                                  const past=(data.radar&&data.radar.past)||[];
+                                  const nowcast=(data.radar&&data.radar.nowcast)||[];
+                                  const nextFrames=past.map(f=>({time:f.time,path:f.path,host:host,kind:'observed'}))
+                                    .concat(nowcast.map(f=>({time:f.time,path:f.path,host:host,kind:'forecast'})))
+                                    .sort((a,b)=>a.time-b.time);
+                                  if(!nextFrames.length)throw new Error('no radar frames');
+                                  const wasPlaying=!!timer;
+                                  stop();
+                                  frames=nextFrames;
+                                  lastObserved=past.length?past[past.length-1].time:frames[0].time;
+                                  slider.max=String(frames.length-1);
+                                  const forecastCount=nowcast.length;
+                                  document.getElementById('labels').innerHTML='<span>'+frames.length+' képkocka</span><span>'+forecastCount+' előrejelzési képkocka</span>';
+                                  const target=Math.min(selected,frames.length-1);
+                                  drawFrame(target);
+                                  if(!forecastCount)status.textContent+=' · most nincs nowcast';
+                                  await loadCells();
+                                  if(wasPlaying)start();
+                                }catch(e){
+                                  status.textContent='A radar jelenleg nem érhető el. Próbáld később.';
+                                }
+                              }
+                              refresh();
+                              setInterval(refresh,300000);
+                              setInterval(loadCells,300000);
+                              setTimeout(function(){map.invalidateSize();},350);
+                            })();
+                          </script>
+                        </body></html>
                     """.trimIndent()
                     loadDataWithBaseURL("https://jumara.local/", html, "text/html", "UTF-8", null)
                 }
             }
         )
-        Text("A radarkép elérhetősége és frissítési gyakorisága a szolgáltatótól függ.", color = MeteoMuted, fontSize = 9.sp)
+        Text(
+            "Adatforrás: LibreWXR / európai OPERA radar. A nyilak a csapadék mozgását jelzik; a jövőbeli képkockák modellalapú extrapolációk, nem garantált előrejelzések.",
+            color = MeteoMuted,
+            fontSize = 9.sp
+        )
     }
 }
-
 @Composable
 private fun HourlyContent(data: WeatherSnapshot) {
     SectionCard("Óránkénti előrejelzés – következő 24 óra") {
