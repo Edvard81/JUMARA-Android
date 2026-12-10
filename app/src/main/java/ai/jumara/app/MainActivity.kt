@@ -1,5 +1,7 @@
 package ai.jumara.app
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -33,10 +35,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import com.google.android.gms.location.CancellationTokenSource
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val Forest = Color(0xFF173D2F)
 private val Leaf = Color(0xFF79A943)
@@ -67,10 +77,40 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun JumaraApp() {
+    val context = LocalContext.current
+    val weatherPrefs = remember { context.getSharedPreferences("jumara_weather_cache", android.content.Context.MODE_PRIVATE) }
+    val fused = remember { LocationServices.getFusedLocationProviderClient(context) }
+    val scope = rememberCoroutineScope()
     var page by remember { mutableStateOf(Page.HOME) }
-    var homeTemperature by remember { mutableStateOf("—°") }
-    var homeWeatherCode by remember { mutableIntStateOf(0) }
-    var homeIsDay by remember { mutableStateOf(true) }
+    var homeTemperature by remember { mutableStateOf(weatherPrefs.getString("temperature", "—°") ?: "—°") }
+    var homeWeatherCode by remember { mutableIntStateOf(weatherPrefs.getInt("weather_code", 0)) }
+    var homeIsDay by remember { mutableStateOf(weatherPrefs.getBoolean("is_day", true)) }
+    val updateHomeWeather: (String, Int, Boolean) -> Unit = { temperature, code, isDay ->
+        homeTemperature = temperature
+        homeWeatherCode = code
+        homeIsDay = isDay
+        weatherPrefs.edit()
+            .putString("temperature", temperature)
+            .putInt("weather_code", code)
+            .putBoolean("is_day", isDay)
+            .apply()
+    }
+    LaunchedEffect(Unit) {
+        val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (fine || coarse) {
+            fused.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, CancellationTokenSource().token)
+                .addOnSuccessListener { location ->
+                    if (location != null) scope.launch {
+                        runCatching {
+                            withContext(Dispatchers.IO) { WeatherRepository.load(location.latitude, location.longitude) }
+                        }.onSuccess { data ->
+                            updateHomeWeather("${data.temperature.toInt()}°", data.weatherCode, data.isDay)
+                        }
+                    }
+                }
+        }
+    }
     MaterialTheme {
         Scaffold(
             containerColor = CanvasBg,
@@ -92,11 +132,7 @@ private fun JumaraApp() {
                 Page.WEATHER -> WeatherScreen(
                     modifier = Modifier.padding(padding),
                     onBack = { page = Page.HOME },
-                    onWeatherUpdated = { temperature, code, isDay ->
-                        homeTemperature = temperature
-                        homeWeatherCode = code
-                        homeIsDay = isDay
-                    }
+                    onWeatherUpdated = updateHomeWeather
                 )
                 else -> ModuleScreen(
                     page = page,
