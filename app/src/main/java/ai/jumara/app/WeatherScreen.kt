@@ -269,7 +269,7 @@ private fun WeatherHero(data: WeatherSnapshot) {
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.padding(bottom = 8.dp)) {
                     Text("Hőérzet ${data.feelsLike.toInt()}°", color = Color(0xFFE0E9E1), fontSize = 12.sp)
-                    Text("Ma ${data.hourly.firstOrNull()?.precipitationProbability ?: 0}% csapadék", color = Color(0xFFE0E9E1), fontSize = 11.sp)
+                    Text("Következő órában ${data.hourly.firstOrNull()?.precipitationProbability ?: 0}% csapadék", color = Color(0xFFE0E9E1), fontSize = 11.sp)
                 }
             }
             HorizontalDivider(color = Color(0xFF527465))
@@ -428,7 +428,7 @@ private fun DailyContent(data: WeatherSnapshot) {
 private fun AgricultureContent(data: WeatherSnapshot) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionCard("Mezőgazdasági meteorológia") {
-            InfoLine("ET₀ referencia-párolgás", data.et0?.let { "${String.format(Locale.getDefault(), "%.2f", it)} mm/óra" } ?: "Nincs adat")
+            InfoLine("ET₀ napi referencia-párolgás", data.et0?.let { "${String.format(Locale.getDefault(), "%.2f", it)} mm/nap" } ?: "Nincs adat")
             InfoLine("Talajhőmérséklet (0 cm)", data.soilTemperature?.let { "${String.format(Locale.getDefault(), "%.1f", it)} °C" } ?: "Nincs adat")
             InfoLine("Talajnedvesség (0–1 cm)", data.soilMoisture?.let { String.format(Locale.getDefault(), "%.3f m³/m³", it) } ?: "Nincs adat")
             InfoLine("Szélsebesség", "${data.windKmh.toInt()} km/h")
