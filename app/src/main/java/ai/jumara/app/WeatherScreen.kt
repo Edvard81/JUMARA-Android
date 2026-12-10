@@ -421,7 +421,7 @@ private fun RadarContent(latitude: Double, longitude: Double) {
                                 maxZoom:18,attribution:'© OpenStreetMap'
                               }).addTo(map);
                               L.marker([lat,lon]).addTo(map).bindPopup('Kiválasztott időjárási hely').openPopup();
-                              let frames=[], activeLayer=null, cellLayer=null, timer=null, selected=0, lastObserved=0;
+                              let frames=[], activeLayer=null, cellLayer=null, timer=null, selected=-1, lastObserved=0, lastObservedIndex=0;
                               const slider=document.getElementById('timeline');
                               const status=document.getElementById('status');
                               const playButton=document.getElementById('play');
@@ -446,7 +446,7 @@ private fun RadarContent(latitude: Double, longitude: Double) {
                               function start(){
                                 if(!frames.length)return;
                                 if(timer){stop();return;}
-                                if(selected>=frames.length-1)drawFrame(0);
+                                if(selected<0 || selected>=lastObservedIndex)drawFrame(0);
                                 playButton.textContent='Ⅱ Szünet';
                                 timer=setInterval(function(){
                                   const next=selected+1;
@@ -458,8 +458,7 @@ private fun RadarContent(latitude: Double, longitude: Double) {
                               slider.addEventListener('input',function(){stop();drawFrame(Number(slider.value));});
                               document.getElementById('latest').addEventListener('click',function(){
                                 stop();
-                                let index=frames.findIndex(f=>f.kind==='forecast');
-                                drawFrame(index<0?frames.length-1:index);
+                                drawFrame(lastObservedIndex);
                               });
                               async function loadCells(){
                                 try{
@@ -496,10 +495,11 @@ private fun RadarContent(latitude: Double, longitude: Double) {
                                   stop();
                                   frames=nextFrames;
                                   lastObserved=past.length?past[past.length-1].time:frames[0].time;
+                                  lastObservedIndex=past.length?past.length-1:0;
                                   slider.max=String(frames.length-1);
                                   const forecastCount=nowcast.length;
                                   document.getElementById('labels').innerHTML='<span>'+frames.length+' képkocka</span><span>'+forecastCount+' előrejelzési képkocka</span>';
-                                  const target=Math.min(selected,frames.length-1);
+                                  const target=selected<0?lastObservedIndex:Math.min(selected,frames.length-1);
                                   drawFrame(target);
                                   if(!forecastCount)status.textContent+=' · most nincs nowcast';
                                   await loadCells();
@@ -510,7 +510,6 @@ private fun RadarContent(latitude: Double, longitude: Double) {
                               }
                               refresh();
                               setInterval(refresh,300000);
-                              setInterval(loadCells,300000);
                               setTimeout(function(){map.invalidateSize();},350);
                             })();
                           </script>
