@@ -1,6 +1,8 @@
 name: JUMARA Release Signing Validation
 
 on:
+  push:
+    branches: [feature/weather-and-persistent-signing]
   pull_request:
     branches: [main]
   workflow_dispatch:
