@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -219,7 +220,16 @@ fun WeatherScreen(
                 }
             }
         }
-        Text("Előrejelzési forrás: Open-Meteo. A koordinátákra számított modelladat nem helyszíni szenzormérés.", color = MeteoMuted, fontSize = 9.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val uriHandler = LocalUriHandler.current
+            Text(
+                "Időjárási adatok: Open-Meteo.com",
+                color = MeteoGreen,
+                fontSize = 9.sp,
+                modifier = Modifier.clickable { uriHandler.openUri("https://open-meteo.com/") }
+            )
+            Text(" · A modelladat nem helyszíni szenzormérés.", color = MeteoMuted, fontSize = 9.sp)
+        }
     }
 
     if (showAddPlace) {
@@ -368,7 +378,7 @@ private fun RadarContent(latitude: Double, longitude: Double) {
                         L.marker([$latitude,$longitude]).addTo(map).bindPopup('Kiválasztott hely').openPopup();
                         fetch('https://api.rainviewer.com/public/weather-maps.json').then(r=>r.json()).then(d=>{
                           const f=d.radar&&d.radar.past&&d.radar.past.length?d.radar.past[d.radar.past.length-1]:null;
-                          if(f){L.tileLayer(d.host+f.path+'/256/{z}/{x}/{y}/2/1_1.png',{opacity:0.65,attribution:'Radar: RainViewer'}).addTo(map);}
+                          if(f){L.tileLayer(d.host+f.path+'/256/{z}/{x}/{y}/2/1_1.png',{opacity:0.65,maxNativeZoom:7,attribution:'Radar: <a href="https://www.rainviewer.com/">RainViewer</a>'}).addTo(map);}
                         }).catch(()=>{});
                         </script></body></html>
                     """.trimIndent()
