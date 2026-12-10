@@ -56,7 +56,7 @@ private enum class MeteoTab(val label: String) {
 fun WeatherScreen(
     modifier: Modifier = Modifier,
     onBack: () -> Unit,
-    onWeatherUpdated: (String) -> Unit
+    onWeatherUpdated: (String, Int, Boolean) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -87,7 +87,7 @@ fun WeatherScreen(
                 val result = WeatherRepository.load(lat, lon)
                 snapshot = result
                 status = "Frissítve: ${result.time.replace('T', ' ')}"
-                onWeatherUpdated("${result.temperature.toInt()}°")
+                onWeatherUpdated("${result.temperature.toInt()}°", result.weatherCode, result.isDay)
             } catch (e: Exception) {
                 status = "Az időjárási adatok most nem érhetők el. Ellenőrizd az internetkapcsolatot."
             } finally {
