@@ -7,16 +7,26 @@ A JUMARA.ai natív Android-alkalmazásának nyílt fejlesztési tárhelye.
 - Kotlin + Jetpack Compose alapú natív Android-alkalmazás
 - Magyar nyelvű, mobilra optimalizált kezdőképernyő
 - Moduláris gazdasági áttekintő
-- GitHub Actions automatikus APK-build
+- GPS-alapú meteorológiai állomás, csapadékradar, óránkénti és 16 napos előrejelzés
+- Menthető parcella-koordináták és helyszínenkénti időjárás
+- GitHub Actions automatikus APK-build és kiadás
 
-## APK készítése
+## APK-frissítés és aláírás
 
-A GitHub Actions minden `main` ágra történő push után elkészíti a debug APK-t. Az APK a sikeres futás **Artifacts** részéből tölthető le.
+A kiadott APK-k azonos, tartós Android-aláírókulccsal készülnek. Ez szükséges ahhoz, hogy az új verzió a telepített alkalmazás fölé települjön, az alkalmazás adatai megtartásával.
 
-Ez jelenleg fejlesztői tesztverzió. A gazdasági modulok, felhőszinkronizálás, offline adatbázis és az éles, aláírt kiadás fokozatosan készülnek el.
+A GitHub repository **Settings → Secrets and variables → Actions** részében az alábbi repository secret szükséges:
+
+- `JUMARA_SIGNING_PASSWORD`: a projektben tárolt, titkosított aláírókulcs feloldó jelszava.
+
+A titkosított kulcs fájlja: `signing/jumara-release.jks.enc.b64`. A nyers aláírókulcs nem kerül a repositoryba.
+
+**Egyszeri átállás:** a korábbi 0.1.4 fejlesztői APK ideiglenes kulccsal készült, ezért az első, tartós kulccsal aláírt kiadás előtt egyszeri eltávolítás/újratelepítés szükséges lehet. Ettől kezdve az azonos aláírókulccsal kiadott frissítések normál Android-frissítésként telepíthetők.
 
 ## Technológia
 
 - Kotlin
 - Jetpack Compose
-- Android Gradle Plugin
+- Open-Meteo előrejelzési API
+- RainViewer radar és OpenStreetMap háttértérkép
+- Google Play Services helymeghatározás
