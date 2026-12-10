@@ -38,7 +38,7 @@ jobs:
             exit 1
           fi
           mkdir -p signing
-          base64 --decode signing/jumara-release.jks.enc.b64 | \
+          base64 --decode signing/jumara-release-v2.jks.enc.b64 | \
             openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -md sha256 \
             -out signing/jumara-release.jks -pass env:JUMARA_SIGNING_PASSWORD
           keytool -list -keystore signing/jumara-release.jks \
