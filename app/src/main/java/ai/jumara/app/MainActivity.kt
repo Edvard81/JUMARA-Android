@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -68,6 +69,8 @@ class MainActivity : ComponentActivity() {
 private fun JumaraApp() {
     var page by remember { mutableStateOf(Page.HOME) }
     var homeTemperature by remember { mutableStateOf("—°") }
+    var homeWeatherCode by remember { mutableIntStateOf(0) }
+    var homeIsDay by remember { mutableStateOf(true) }
     MaterialTheme {
         Scaffold(
             containerColor = CanvasBg,
@@ -81,13 +84,19 @@ private fun JumaraApp() {
                 Page.HOME -> HomeScreen(
                     modifier = Modifier.padding(padding),
                     homeTemperature = homeTemperature,
+                    homeWeatherCode = homeWeatherCode,
+                    homeIsDay = homeIsDay,
                     onWeatherClick = { page = Page.WEATHER },
                     onOpen = { page = it }
                 )
                 Page.WEATHER -> WeatherScreen(
                     modifier = Modifier.padding(padding),
                     onBack = { page = Page.HOME },
-                    onWeatherUpdated = { homeTemperature = it }
+                    onWeatherUpdated = { temperature, code, isDay ->
+                        homeTemperature = temperature
+                        homeWeatherCode = code
+                        homeIsDay = isDay
+                    }
                 )
                 else -> ModuleScreen(
                     page = page,
@@ -100,12 +109,12 @@ private fun JumaraApp() {
 }
 
 @Composable
-private fun HomeScreen(modifier: Modifier = Modifier, homeTemperature: String, onWeatherClick: () -> Unit, onOpen: (Page) -> Unit) {
+private fun HomeScreen(modifier: Modifier = Modifier, homeTemperature: String, homeWeatherCode: Int, homeIsDay: Boolean, onWeatherClick: () -> Unit, onOpen: (Page) -> Unit) {
     Column(
         modifier = modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Header(homeTemperature, onWeatherClick)
+        Header(homeTemperature, homeWeatherCode, homeIsDay, onWeatherClick)
         Row(Modifier.weight(0.92f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             HomeTile("Parcellák", "Táblák és kultúrák", Icons.Rounded.Map, Modifier.weight(1f)) { onOpen(Page.PARCELS) }
             HomeTile("Munkanapló", "Tervezett és végzett munkák", Icons.Rounded.Assignment, Modifier.weight(1f)) { onOpen(Page.LOGBOOK) }
@@ -119,7 +128,7 @@ private fun HomeScreen(modifier: Modifier = Modifier, homeTemperature: String, o
 }
 
 @Composable
-private fun Header(homeTemperature: String, onWeatherClick: () -> Unit) {
+private fun Header(homeTemperature: String, homeWeatherCode: Int, homeIsDay: Boolean, onWeatherClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
         Image(
             painter = painterResource(id = R.drawable.ic_jumis_foreground),
@@ -137,7 +146,14 @@ private fun Header(homeTemperature: String, onWeatherClick: () -> Unit) {
                 .clickable(onClick = onWeatherClick).padding(horizontal = 11.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Rounded.WbSunny, contentDescription = null, tint = Leaf, modifier = Modifier.size(22.dp))
+            val weatherIcon = when {
+                homeWeatherCode == 0 -> Icons.Rounded.WbSunny
+                homeWeatherCode in 51..67 || homeWeatherCode in 80..82 || homeWeatherCode in 95..99 -> Icons.Rounded.WaterDrop
+                homeWeatherCode in 1..3 || homeWeatherCode in 45..48 -> Icons.Rounded.Cloud
+                homeIsDay -> Icons.Rounded.WbSunny
+                else -> Icons.Rounded.Cloud
+            }
+            Icon(weatherIcon, contentDescription = "Időjárás", tint = Leaf, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(7.dp))
             Column {
                 Text(homeTemperature, color = Forest, fontWeight = FontWeight.Bold, fontSize = 16.sp)
