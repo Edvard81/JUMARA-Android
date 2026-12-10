@@ -62,8 +62,7 @@ object WeatherRepository {
         withContext(Dispatchers.IO) {
             val hourlyFields = listOf(
                 "temperature_2m", "precipitation_probability", "precipitation",
-                "wind_speed_10m", "et0_fao_evapotranspiration",
-                "soil_temperature_0cm", "soil_moisture_0_to_1cm"
+                "wind_speed_10m", "soil_temperature_0cm", "soil_moisture_0_to_1cm"
             ).joinToString(",")
             val currentFields = listOf(
                 "temperature_2m", "relative_humidity_2m", "apparent_temperature",
@@ -72,7 +71,8 @@ object WeatherRepository {
             ).joinToString(",")
             val dailyFields = listOf(
                 "weather_code", "temperature_2m_max", "temperature_2m_min",
-                "precipitation_sum", "precipitation_probability_max", "wind_speed_10m_max"
+                "precipitation_sum", "precipitation_probability_max", "wind_speed_10m_max",
+                "et0_fao_evapotranspiration"
             ).joinToString(",")
             val url = "https://api.open-meteo.com/v1/forecast" +
                 "?latitude=$latitude&longitude=$longitude" +
@@ -99,9 +99,11 @@ object WeatherRepository {
         val hourTimes = hourly.getJSONArray("time")
         val hours = mutableListOf<HourForecast>()
         val now = current.optString("time")
-        for (i in 0 until minOf(hourTimes.length(), 24)) {
+        var currentHourIndex = 0
+        for (i in 0 until hourTimes.length()) {
             val time = hourTimes.optString(i)
-            if (time >= now) {
+            if (time >= now && hours.size < 24) {
+                if (hours.isEmpty()) currentHourIndex = i
                 hours += HourForecast(
                     time = time,
                     temperature = hourly.numberAt("temperature_2m", i),
@@ -124,9 +126,9 @@ object WeatherRepository {
                 maxWindKmh = daily.numberAt("wind_speed_10m_max", i)
             )
         }
-        val soilTemp = hourly.optJSONArray("soil_temperature_0cm")?.optDouble(0)?.takeUnless { it.isNaN() }
-        val soilMoisture = hourly.optJSONArray("soil_moisture_0_to_1cm")?.optDouble(0)?.takeUnless { it.isNaN() }
-        val et0 = hourly.optJSONArray("et0_fao_evapotranspiration")?.optDouble(0)?.takeUnless { it.isNaN() }
+        val soilTemp = hourly.optJSONArray("soil_temperature_0cm")?.optDouble(currentHourIndex)?.takeUnless { it.isNaN() }
+        val soilMoisture = hourly.optJSONArray("soil_moisture_0_to_1cm")?.optDouble(currentHourIndex)?.takeUnless { it.isNaN() }
+        val et0 = daily.optJSONArray("et0_fao_evapotranspiration")?.optDouble(0)?.takeUnless { it.isNaN() }
         return WeatherSnapshot(
             latitude = latitude,
             longitude = longitude,
