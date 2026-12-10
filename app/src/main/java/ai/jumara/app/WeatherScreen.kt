@@ -42,6 +42,7 @@ import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
@@ -132,6 +133,16 @@ fun WeatherScreen(
         val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         if (fine || coarse) requestGps()
         else permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+    }
+
+    // Refresh current conditions and forecast while the weather station remains open.
+    LaunchedEffect(hasCoordinates, latitude, longitude) {
+        if (hasCoordinates) {
+            while (true) {
+                delay(10 * 60 * 1000L)
+                loadAt(latitude, longitude, selectedName)
+            }
+        }
     }
 
     Column(
