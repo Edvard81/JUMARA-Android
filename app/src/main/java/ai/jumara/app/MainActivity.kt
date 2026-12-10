@@ -1,48 +1,36 @@
 package ai.jumara.app
 
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Agriculture
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Assignment
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Map
-import androidx.compose.material.icons.rounded.NotificationsNone
-import androidx.compose.material.icons.rounded.Today
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SmartToy
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,151 +44,261 @@ private val Ink = Color(0xFF1B2B22)
 private val Muted = Color(0xFF78847A)
 private val Pale = Color(0xFFEAF1E4)
 
+private enum class Page(val title: String, val icon: ImageVector) {
+    HOME("Kezdőlap", Icons.Rounded.Home),
+    MACHINERY("Géppark", Icons.Rounded.Agriculture),
+    SETTINGS("Beállítások", Icons.Rounded.Settings),
+    STOCK("Készletek", Icons.Rounded.Inventory2),
+    FINANCE("Pénzügyek", Icons.Rounded.AccountBalanceWallet),
+    PARCELS("Parcellák", Icons.Rounded.Map),
+    LOGBOOK("Munkanapló", Icons.Rounded.Assignment),
+    DOCUMENTS("Dokumentumok", Icons.Rounded.Description),
+    AI("JUMARA.ai", Icons.Rounded.SmartToy)
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { JumaraHome() }
+        setContent { JumaraApp() }
     }
 }
 
 @Composable
-private fun JumaraHome() {
-    val context = LocalContext.current
+private fun JumaraApp() {
+    var page by remember { mutableStateOf(Page.HOME) }
     MaterialTheme {
-        Scaffold(containerColor = CanvasBg) { padding ->
-            Column(
-                modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Header()
-                WeatherCard()
-                Text("GAZDASÁGOD ÁTTEKINTÉSE", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                Card(
-                    modifier = Modifier.fillMaxWidth().weight(1.18f).clickable {
-                        Toast.makeText(context, "A parcellanyilvántartás következő fejlesztési modul.", Toast.LENGTH_SHORT).show()
-                    },
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = Forest)
-                ) {
-                    Column(Modifier.fillMaxSize().padding(17.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Rounded.Map, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text("PARCELLÁK", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
-                                Text("Táblák, növényállapot és teendők", color = Color(0xFFD5E2D9), fontSize = 11.sp)
-                            }
-                            Text("›", color = Color.White, fontSize = 30.sp)
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ParcelMini("01", "Parcella", Modifier.weight(1f))
-                            ParcelMini("02", "Parcella", Modifier.weight(1f))
-                            ParcelMini("03", "Parcella", Modifier.weight(1f))
-                        }
-                        Text("Érintsd meg a parcellát a részletekért", color = Color(0xFFD5E2D9), fontSize = 11.sp)
-                    }
+        Scaffold(
+            containerColor = CanvasBg,
+            bottomBar = {
+                if (page in listOf(Page.HOME, Page.MACHINERY, Page.SETTINGS, Page.STOCK, Page.FINANCE)) {
+                    BottomNavigationBar(selected = page, onSelect = { page = it })
                 }
-                Row(Modifier.weight(0.88f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ActionCard("Munkanapló", "Rövid bejegyzések\nés megfigyelések", Icons.Rounded.Today, Modifier.weight(1f)) {
-                        Toast.makeText(context, "A munkanapló modul fejlesztése következik.", Toast.LENGTH_SHORT).show()
-                    }
-                    ActionCard("JUMARA AI", "Növény- és kártevő-\nfelismerés fotóról", Icons.Rounded.CameraAlt, Modifier.weight(1f)) {
-                        Toast.makeText(context, "A fotóalapú felismerés bekötése következik.", Toast.LENGTH_SHORT).show()
-                    }
-                }
-                Text("GYORS ELÉRÉS", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    QuickItem("Géppark", Icons.Rounded.Agriculture, Modifier.weight(1f)) { Toast.makeText(context, "Géppark – fejlesztés alatt.", Toast.LENGTH_SHORT).show() }
-                    QuickItem("Készlet", Icons.Rounded.Inventory2, Modifier.weight(1f)) { Toast.makeText(context, "Készletek – fejlesztés alatt.", Toast.LENGTH_SHORT).show() }
-                    QuickItem("Pénzügy", Icons.Rounded.AccountBalanceWallet, Modifier.weight(1f)) { Toast.makeText(context, "Pénzügyek – fejlesztés alatt.", Toast.LENGTH_SHORT).show() }
-                    QuickItem("Iratok", Icons.Rounded.Description, Modifier.weight(1f)) { Toast.makeText(context, "Dokumentumok – fejlesztés alatt.", Toast.LENGTH_SHORT).show() }
-                }
+            }
+        ) { padding ->
+            when (page) {
+                Page.HOME -> HomeScreen(
+                    modifier = Modifier.padding(padding),
+                    onOpen = { page = it }
+                )
+                else -> ModuleScreen(
+                    page = page,
+                    modifier = Modifier.padding(padding),
+                    onBack = { page = Page.HOME }
+                )
             }
         }
     }
 }
 
 @Composable
+private fun HomeScreen(modifier: Modifier = Modifier, onOpen: (Page) -> Unit) {
+    Column(
+        modifier = modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Header()
+        WeatherStrip()
+        Row(Modifier.weight(0.92f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            HomeTile("Parcellák", "Táblák és kultúrák", Icons.Rounded.Map, Modifier.weight(1f)) { onOpen(Page.PARCELS) }
+            HomeTile("Munkanapló", "Tervezett és végzett munkák", Icons.Rounded.Assignment, Modifier.weight(1f)) { onOpen(Page.LOGBOOK) }
+        }
+        Row(Modifier.weight(0.92f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            HomeTile("Dokumentumok", "Számlák és támogatások", Icons.Rounded.Description, Modifier.weight(1f)) { onOpen(Page.DOCUMENTS) }
+            HomeTile("JUMARA.ai", "Kérdezz az AI-tól", Icons.Rounded.CameraAlt, Modifier.weight(1f), highlighted = true) { onOpen(Page.AI) }
+        }
+        TasksCard(Modifier.weight(1.62f))
+    }
+}
+
+@Composable
 private fun Header() {
-    Row(Modifier.fillMaxWidth().height(54.dp), verticalAlignment = Alignment.CenterVertically) {
-        ImageLogo()
+    Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+        Image(
+            painter = painterResource(id = R.drawable.ic_jumis_foreground),
+            contentDescription = "Jumis logó",
+            modifier = Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(Color.White).padding(3.dp)
+        )
         Spacer(Modifier.width(10.dp))
         Column {
             Text("JUMARA.ai", color = Forest, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
             Text("OKOS GAZDASÁGIRÁNYÍTÁS", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
         }
         Spacer(Modifier.weight(1f))
-        Box(Modifier.size(40.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.NotificationsNone, contentDescription = "Értesítések", tint = Forest, modifier = Modifier.size(23.dp))
+        Row(
+            Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xFFEAF2E3)).padding(horizontal = 11.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Rounded.WbSunny, contentDescription = null, tint = Leaf, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(7.dp))
+            Column {
+                Text("—°", color = Forest, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text("Időjárás", color = Muted, fontSize = 9.sp)
+            }
         }
     }
 }
 
 @Composable
-private fun ImageLogo() {
-    Surface(shape = RoundedCornerShape(13.dp), color = Color.White, modifier = Modifier.size(48.dp)) {
-        androidx.compose.foundation.Image(
-            painter = painterResource(id = R.drawable.ic_jumis_foreground),
-            contentDescription = "Jumis embléma",
-            modifier = Modifier.padding(3.dp)
-        )
-    }
-}
-
-@Composable
-private fun WeatherCard() {
+private fun WeatherStrip() {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(Color.White).padding(horizontal = 13.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White).padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Rounded.Cloud, contentDescription = null, tint = Leaf, modifier = Modifier.size(27.dp))
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text("HELYI IDŐJÁRÁS", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
-            Text("Helyadat után pontos előrejelzés", color = Ink, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Text("— °C", color = Forest, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Icon(Icons.Rounded.Cloud, contentDescription = null, tint = Leaf, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text("Helyi előrejelzés – helyadat szükséges", color = Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
-private fun ParcelMini(number: String, label: String, modifier: Modifier = Modifier) {
-    Column(modifier.clip(RoundedCornerShape(13.dp)).background(Color.White.copy(alpha = 0.12f)).padding(10.dp)) {
-        Text(number, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-        Text(label, color = Color(0xFFD5E2D9), fontSize = 9.sp)
-    }
-}
-
-@Composable
-private fun ActionCard(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun HomeTile(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    highlighted: Boolean = false,
+    onClick: () -> Unit
+) {
+    val bg = if (highlighted) Forest else Color.White
+    val fg = if (highlighted) Color.White else Ink
     Card(
-        modifier = modifier.fillMaxSize().clickable(onClick = onClick),
-        shape = RoundedCornerShape(19.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White)
+        modifier = modifier.fillMaxHeight().clickable(onClick = onClick),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = bg)
     ) {
         Column(Modifier.fillMaxSize().padding(13.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(Pale), contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = null, tint = Forest, modifier = Modifier.size(24.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                Box(
+                    Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
+                        .background(if (highlighted) Color(0xFF285A46) else Pale),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(icon, contentDescription = null, tint = if (highlighted) Color(0xFFB7E77A) else Forest, modifier = Modifier.size(25.dp))
+                }
+                Spacer(Modifier.weight(1f))
+                Text("↗", color = if (highlighted) Color(0xFFB7E77A) else Forest, fontSize = 19.sp, fontWeight = FontWeight.Bold)
             }
             Column {
-                Text(title, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(4.dp))
-                Text(subtitle, color = Muted, fontSize = 10.sp, lineHeight = 13.sp)
+                Text(title, color = fg, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Spacer(Modifier.height(3.dp))
+                Text(subtitle, color = if (highlighted) Color(0xFFD5E2D9) else Muted, fontSize = 9.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 12.sp)
             }
         }
     }
 }
 
 @Composable
-private fun QuickItem(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Column(
-        modifier = modifier.clip(RoundedCornerShape(14.dp)).background(Color.White).clickable(onClick = onClick).padding(vertical = 10.dp, horizontal = 3.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+private fun TasksCard(modifier: Modifier = Modifier) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White)
     ) {
-        Icon(icon, contentDescription = null, tint = Forest, modifier = Modifier.size(21.dp))
-        Text(title, color = Ink, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Column(Modifier.fillMaxSize().padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Mai teendők", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text("Feladatok és fontos figyelmeztetések", color = Muted, fontSize = 10.sp)
+                }
+                Text("MINTA", color = Color(0xFF98713C), fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(CircleShape).background(Color(0xFFFFF1D9)).padding(horizontal = 10.dp, vertical = 6.dp))
+            }
+            TaskRow("08:00", "Búzaállomány ellenőrzése", "3. parcella • Példa feladat", false)
+            TaskRow("16:30", "Gép karbantartás esedékes", "Figyelmeztetés • Példa adat", true)
+            Spacer(Modifier.weight(1f))
+            Text("A lista jelenleg bemutatóadatokat tartalmaz.", color = Muted, fontSize = 9.sp)
+        }
+    }
+}
+
+@Composable
+private fun TaskRow(time: String, title: String, detail: String, warning: Boolean) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
+            .background(if (warning) Color(0xFFFFF8EC) else Color(0xFFF2F6EF))
+            .padding(9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier.clip(RoundedCornerShape(10.dp)).background(if (warning) Color(0xFFFFE8C4) else Pale).padding(horizontal = 9.dp, vertical = 10.dp)
+        ) { Text(time, color = Forest, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+        Spacer(Modifier.width(9.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Ink, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(detail, color = Muted, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (warning) Icon(Icons.Rounded.WarningAmber, contentDescription = "Figyelmeztetés", tint = Color(0xFFB18445), modifier = Modifier.size(19.dp))
+        else Text("›", color = Forest, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun BottomNavigationBar(selected: Page, onSelect: (Page) -> Unit) {
+    val items = listOf(Page.HOME, Page.MACHINERY, Page.SETTINGS, Page.STOCK, Page.FINANCE)
+    Surface(color = Color.White, shadowElevation = 8.dp) {
+        Row(
+            Modifier.fillMaxWidth().navigationBarsPadding().height(64.dp).padding(horizontal = 4.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            items.forEach { item ->
+                val active = selected == item
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(13.dp))
+                        .clickable { onSelect(item) }.padding(vertical = 3.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Box(
+                        Modifier.clip(RoundedCornerShape(10.dp))
+                            .background(if (active) Color(0xFFECE6F6) else Color.Transparent)
+                            .padding(horizontal = 11.dp, vertical = 4.dp)
+                    ) {
+                        Icon(item.icon, contentDescription = item.title, tint = if (active) Color(0xFF655080) else Forest, modifier = Modifier.size(21.dp))
+                    }
+                    Text(item.title, color = if (active) Color(0xFF655080) else Forest, fontSize = 8.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModuleScreen(page: Page, modifier: Modifier = Modifier, onBack: () -> Unit) {
+    Column(
+        modifier.fillMaxSize().padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, contentDescription = "Vissza", tint = Forest) }
+            Text(page.title, color = Forest, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            shape = RoundedCornerShape(20.dp)
+        ) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(page.icon, contentDescription = null, tint = Forest, modifier = Modifier.size(36.dp))
+                Text(page.title, color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    when (page) {
+                        Page.MACHINERY -> "Itt lesznek elérhetők a gépek adatai, karbantartásai és hibajelzései."
+                        Page.SETTINGS -> "Az alkalmazás és a gazdaság személyes beállításai."
+                        Page.STOCK -> "Vetőmagok, műtrágyák, növényvédő szerek és egyéb készletek."
+                        Page.FINANCE -> "Költségek, bevételek, számlák és pénzügyi áttekintés."
+                        Page.PARCELS -> "Parcellák, kultúrák, növényállapot és tervezett munkák."
+                        Page.LOGBOOK -> "Elvégzett munkák, rövid bejegyzések és megfigyelések."
+                        Page.DOCUMENTS -> "Számlák, dokumentumok és támogatási iratok."
+                        Page.AI -> "Fotó alapján történő növény- és kártevő-azonosítás, valamint gazdálkodási kérdések."
+                        Page.HOME -> ""
+                    },
+                    color = Muted,
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp
+                )
+                Text("Ez a modul még nincs adatforráshoz kapcsolva.", color = Color(0xFF98713C), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
     }
 }
