@@ -83,7 +83,7 @@ private fun JumaraApp() {
     val scope = rememberCoroutineScope()
     var page by remember { mutableStateOf(Page.HOME) }
     var homeTemperature by remember { mutableStateOf(weatherPrefs.getString("temperature", "—°") ?: "—°") }
-    var homeWeatherCode by remember { mutableIntStateOf(weatherPrefs.getInt("weather_code", 0)) }
+    var homeWeatherCode by remember { mutableIntStateOf(weatherPrefs.getInt("weather_code", -1)) }
     var homeIsDay by remember { mutableStateOf(weatherPrefs.getBoolean("is_day", true)) }
     val updateHomeWeather: (String, Int, Boolean) -> Unit = { temperature, code, isDay ->
         homeTemperature = temperature
@@ -183,6 +183,7 @@ private fun Header(homeTemperature: String, homeWeatherCode: Int, homeIsDay: Boo
             verticalAlignment = Alignment.CenterVertically
         ) {
             val weatherIcon = when {
+                homeTemperature == "—°" || homeWeatherCode < 0 -> Icons.Rounded.Cloud
                 homeWeatherCode == 0 -> Icons.Rounded.WbSunny
                 homeWeatherCode in 51..67 || homeWeatherCode in 80..82 || homeWeatherCode in 95..99 -> Icons.Rounded.WaterDrop
                 homeWeatherCode in 1..3 || homeWeatherCode in 45..48 -> Icons.Rounded.Cloud
