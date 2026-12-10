@@ -103,12 +103,10 @@ private fun JumaraHome() {
                     }
                 }
                 Row(Modifier.weight(0.88f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ActionCard("Munkanapló", "Rövid bejegyzések
-és megfigyelések", Icons.Rounded.Today, Modifier.weight(1f)) {
+                    ActionCard("Munkanapló", "Rövid bejegyzések\nés megfigyelések", Icons.Rounded.Today, Modifier.weight(1f)) {
                         Toast.makeText(context, "A munkanapló modul fejlesztése következik.", Toast.LENGTH_SHORT).show()
                     }
-                    ActionCard("JUMARA AI", "Növény- és kártevő-
-felismerés fotóról", Icons.Rounded.CameraAlt, Modifier.weight(1f)) {
+                    ActionCard("JUMARA AI", "Növény- és kártevő-\nfelismerés fotóról", Icons.Rounded.CameraAlt, Modifier.weight(1f)) {
                         Toast.makeText(context, "A fotóalapú felismerés bekötése következik.", Toast.LENGTH_SHORT).show()
                     }
                 }
