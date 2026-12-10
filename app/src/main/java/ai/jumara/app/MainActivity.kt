@@ -53,7 +53,8 @@ private enum class Page(val title: String, val icon: ImageVector) {
     PARCELS("Parcellák", Icons.Rounded.Map),
     LOGBOOK("Munkanapló", Icons.Rounded.Assignment),
     DOCUMENTS("Dokumentumok", Icons.Rounded.Description),
-    AI("JUMARA.ai", Icons.Rounded.SmartToy)
+    AI("JUMARA.ai", Icons.Rounded.SmartToy),
+    WEATHER("Időjárás", Icons.Rounded.Cloud)
 }
 
 class MainActivity : ComponentActivity() {
@@ -66,6 +67,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun JumaraApp() {
     var page by remember { mutableStateOf(Page.HOME) }
+    var homeTemperature by remember { mutableStateOf("—°") }
     MaterialTheme {
         Scaffold(
             containerColor = CanvasBg,
@@ -78,7 +80,14 @@ private fun JumaraApp() {
             when (page) {
                 Page.HOME -> HomeScreen(
                     modifier = Modifier.padding(padding),
+                    homeTemperature = homeTemperature,
+                    onWeatherClick = { page = Page.WEATHER },
                     onOpen = { page = it }
+                )
+                Page.WEATHER -> WeatherScreen(
+                    modifier = Modifier.padding(padding),
+                    onBack = { page = Page.HOME },
+                    onWeatherUpdated = { homeTemperature = it }
                 )
                 else -> ModuleScreen(
                     page = page,
@@ -91,13 +100,12 @@ private fun JumaraApp() {
 }
 
 @Composable
-private fun HomeScreen(modifier: Modifier = Modifier, onOpen: (Page) -> Unit) {
+private fun HomeScreen(modifier: Modifier = Modifier, homeTemperature: String, onWeatherClick: () -> Unit, onOpen: (Page) -> Unit) {
     Column(
         modifier = modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Header()
-        WeatherStrip()
+        Header(homeTemperature, onWeatherClick)
         Row(Modifier.weight(0.92f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             HomeTile("Parcellák", "Táblák és kultúrák", Icons.Rounded.Map, Modifier.weight(1f)) { onOpen(Page.PARCELS) }
             HomeTile("Munkanapló", "Tervezett és végzett munkák", Icons.Rounded.Assignment, Modifier.weight(1f)) { onOpen(Page.LOGBOOK) }
@@ -111,7 +119,7 @@ private fun HomeScreen(modifier: Modifier = Modifier, onOpen: (Page) -> Unit) {
 }
 
 @Composable
-private fun Header() {
+private fun Header(homeTemperature: String, onWeatherClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
         Image(
             painter = painterResource(id = R.drawable.ic_jumis_foreground),
@@ -125,13 +133,14 @@ private fun Header() {
         }
         Spacer(Modifier.weight(1f))
         Row(
-            Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xFFEAF2E3)).padding(horizontal = 11.dp, vertical = 8.dp),
+            Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xFFEAF2E3))
+                .clickable(onClick = onWeatherClick).padding(horizontal = 11.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(Icons.Rounded.WbSunny, contentDescription = null, tint = Leaf, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(7.dp))
             Column {
-                Text("—°", color = Forest, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(homeTemperature, color = Forest, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 Text("Időjárás", color = Muted, fontSize = 9.sp)
             }
         }
@@ -291,6 +300,7 @@ private fun ModuleScreen(page: Page, modifier: Modifier = Modifier, onBack: () -
                         Page.LOGBOOK -> "Elvégzett munkák, rövid bejegyzések és megfigyelések."
                         Page.DOCUMENTS -> "Számlák, dokumentumok és támogatási iratok."
                         Page.AI -> "Fotó alapján történő növény- és kártevő-azonosítás, valamint gazdálkodási kérdések."
+                        Page.WEATHER -> ""
                         Page.HOME -> ""
                     },
                     color = Muted,
