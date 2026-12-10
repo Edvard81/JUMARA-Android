@@ -30,3 +30,7 @@ A titkosított kulcs fájlja: `signing/jumara-release.jks.enc.b64`. A nyers alá
 - Open-Meteo előrejelzési API
 - RainViewer radar és OpenStreetMap háttértérkép
 - Google Play Services helymeghatározás
+
+## Weather data licensing
+
+The current Open-Meteo and RainViewer endpoints are prototype integrations. Their public free endpoints have non-commercial / personal-use restrictions. Before JUMARA is distributed as a commercial or subscription-supported product, obtain the providers' commercial permission or replace these endpoints with sources whose licences explicitly permit that use. Open-Meteo data attribution is shown in the app; the RainViewer map attribution links to its provider. RainViewer's current public endpoint supplies past radar tiles, not future radar nowcast.
