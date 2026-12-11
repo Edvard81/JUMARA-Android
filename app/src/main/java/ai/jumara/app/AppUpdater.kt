@@ -35,7 +35,7 @@ private data class AvailableUpdate(
 )
 
 @Composable
-internal fun AppUpdateChecker() {
+internal fun AppUpdateChecker(checkRequest: Int, onStatusChange: (String) -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
@@ -89,8 +89,9 @@ internal fun AppUpdateChecker() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(checkRequest) {
         checking = true
+        if (checkRequest > 0) onStatusChange("Frissítések keresése folyamatban…")
         val result = runCatching {
             withContext(Dispatchers.IO) {
                 val connection = (URL("https://api.github.com/repos/Edvard81/JUMARA-Android/releases/latest").openConnection() as HttpURLConnection).apply {
@@ -136,9 +137,14 @@ internal fun AppUpdateChecker() {
         }
         result.onSuccess { found ->
             val dismissed = preferences.getString("dismissed_version", null)
-            if (found != null && dismissed != found.versionName) update = found
-        }.onFailure {
-            // A hálózati vagy GitHub-hiba nem akadályozhatja az alkalmazás indulását.
+            if (found != null) {
+                onStatusChange("Új verzió érhető el: ${found.versionName}")
+                if (checkRequest > 0 || dismissed != found.versionName) update = found
+            } else {
+                onStatusChange("A JUMARA naprakész.")
+            }
+        }.onFailure { error ->
+            onStatusChange("A frissítésellenőrzés nem sikerült: ${error.localizedMessage ?: "hálózati vagy GitHub-hiba"}")
         }
         checking = false
     }
