@@ -392,13 +392,17 @@ private fun RadarContent(latitude: Double, longitude: Double) {
                         }
                         override fun onReceivedError(view: WebView?, request: android.webkit.WebResourceRequest?, error: android.webkit.WebResourceError?) {
                             super.onReceivedError(view, request, error)
-                            if (request?.isForMainFrame == true && activeFallbackIndex >= 0) {
+                            val failedUrl = request?.url?.toString().orEmpty()
+                            if (request?.isForMainFrame == true && activeFallbackIndex >= 0 &&
+                                failedUrl.startsWith(fallbackUrls[activeFallbackIndex])) {
                                 loadNextFallback(view)
                             }
                         }
                         override fun onReceivedHttpError(view: WebView?, request: android.webkit.WebResourceRequest?, errorResponse: android.webkit.WebResourceResponse?) {
                             super.onReceivedHttpError(view, request, errorResponse)
-                            if (request?.isForMainFrame == true && (errorResponse?.statusCode ?: 200) >= 400 && activeFallbackIndex >= 0) {
+                            val failedUrl = request?.url?.toString().orEmpty()
+                            if (request?.isForMainFrame == true && (errorResponse?.statusCode ?: 200) >= 400 &&
+                                activeFallbackIndex >= 0 && failedUrl.startsWith(fallbackUrls[activeFallbackIndex])) {
                                 loadNextFallback(view)
                             }
                         }
