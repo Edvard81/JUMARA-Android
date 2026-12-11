@@ -413,6 +413,7 @@ private fun RadarContent(latitude: Double, longitude: Double) {
                           </div>
                           <div id="map"></div>
                           <script>
+                            window.addEventListener('load',function(){
                             (function(){
                               const API='https://api.librewxr.net';
                               const lat=$latitude, lon=$longitude;
@@ -523,6 +524,7 @@ private fun RadarContent(latitude: Double, longitude: Double) {
                               setInterval(refresh,300000);
                               setTimeout(function(){map.invalidateSize();},350);
                             })();
+                            });
                           </script>
                         </body></html>
                     """.trimIndent()
