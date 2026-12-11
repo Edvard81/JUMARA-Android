@@ -385,6 +385,25 @@ private fun RadarContent(latitude: Double, longitude: Double) {
                 var activeFallbackIndex = -1
                 WebView(context).apply {
                     webViewClient = object : WebViewClient() {
+                        private val fallbackHandler = android.os.Handler(android.os.Looper.getMainLooper())
+                        private var fallbackTimeout: Runnable? = null
+                        override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                            super.onPageStarted(view, url, favicon)
+                            val current = fallbackUrls.getOrNull(activeFallbackIndex)
+                            if (current != null && url?.startsWith(current) == true) {
+                                fallbackTimeout?.let { fallbackHandler.removeCallbacks(it) }
+                                fallbackTimeout = Runnable { loadNextFallback(view) }
+                                fallbackHandler.postDelayed(fallbackTimeout!!, 18000L)
+                            }
+                        }
+                        override fun onPageFinished(view: WebView?, url: String?) {
+                            super.onPageFinished(view, url)
+                            val current = fallbackUrls.getOrNull(activeFallbackIndex)
+                            if (current != null && url?.startsWith(current) == true) {
+                                fallbackTimeout?.let { fallbackHandler.removeCallbacks(it) }
+                                fallbackTimeout = null
+                            }
+                        }
                         override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
                             val target = request?.url?.toString().orEmpty()
                             activeFallbackIndex = fallbackUrls.indexOfFirst { target.startsWith(it) }
@@ -407,6 +426,8 @@ private fun RadarContent(latitude: Double, longitude: Double) {
                             }
                         }
                         private fun loadNextFallback(view: WebView?) {
+                            fallbackTimeout?.let { fallbackHandler.removeCallbacks(it) }
+                            fallbackTimeout = null
                             val next = activeFallbackIndex + 1
                             if (next < fallbackUrls.size) {
                                 activeFallbackIndex = next
