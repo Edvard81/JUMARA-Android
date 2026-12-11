@@ -1,5 +1,7 @@
 package ai.jumara.app
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -23,6 +25,7 @@ import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -32,10 +35,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import com.google.android.gms.tasks.CancellationTokenSource
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val Forest = Color(0xFF173D2F)
 private val Leaf = Color(0xFF79A943)
@@ -53,7 +64,8 @@ private enum class Page(val title: String, val icon: ImageVector) {
     PARCELS("Parcellák", Icons.Rounded.Map),
     LOGBOOK("Munkanapló", Icons.Rounded.Assignment),
     DOCUMENTS("Dokumentumok", Icons.Rounded.Description),
-    AI("JUMARA.ai", Icons.Rounded.SmartToy)
+    AI("JUMARA.ai", Icons.Rounded.SmartToy),
+    WEATHER("Időjárás", Icons.Rounded.Cloud)
 }
 
 class MainActivity : ComponentActivity() {
@@ -65,7 +77,40 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun JumaraApp() {
+    val context = LocalContext.current
+    val weatherPrefs = remember { context.getSharedPreferences("jumara_weather_cache", android.content.Context.MODE_PRIVATE) }
+    val fused = remember { LocationServices.getFusedLocationProviderClient(context) }
+    val scope = rememberCoroutineScope()
     var page by remember { mutableStateOf(Page.HOME) }
+    var homeTemperature by remember { mutableStateOf(weatherPrefs.getString("temperature", "—°") ?: "—°") }
+    var homeWeatherCode by remember { mutableIntStateOf(weatherPrefs.getInt("weather_code", -1)) }
+    var homeIsDay by remember { mutableStateOf(weatherPrefs.getBoolean("is_day", true)) }
+    val updateHomeWeather: (String, Int, Boolean) -> Unit = { temperature, code, isDay ->
+        homeTemperature = temperature
+        homeWeatherCode = code
+        homeIsDay = isDay
+        weatherPrefs.edit()
+            .putString("temperature", temperature)
+            .putInt("weather_code", code)
+            .putBoolean("is_day", isDay)
+            .apply()
+    }
+    LaunchedEffect(Unit) {
+        val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (fine || coarse) {
+            fused.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, CancellationTokenSource().token)
+                .addOnSuccessListener { location ->
+                    if (location != null) scope.launch {
+                        runCatching {
+                            withContext(Dispatchers.IO) { WeatherRepository.load(location.latitude, location.longitude) }
+                        }.onSuccess { data ->
+                            updateHomeWeather("${data.temperature.toInt()}°", data.weatherCode, data.isDay)
+                        }
+                    }
+                }
+        }
+    }
     MaterialTheme {
         Scaffold(
             containerColor = CanvasBg,
@@ -78,7 +123,16 @@ private fun JumaraApp() {
             when (page) {
                 Page.HOME -> HomeScreen(
                     modifier = Modifier.padding(padding),
+                    homeTemperature = homeTemperature,
+                    homeWeatherCode = homeWeatherCode,
+                    homeIsDay = homeIsDay,
+                    onWeatherClick = { page = Page.WEATHER },
                     onOpen = { page = it }
+                )
+                Page.WEATHER -> WeatherScreen(
+                    modifier = Modifier.padding(padding),
+                    onBack = { page = Page.HOME },
+                    onWeatherUpdated = updateHomeWeather
                 )
                 else -> ModuleScreen(
                     page = page,
@@ -91,13 +145,12 @@ private fun JumaraApp() {
 }
 
 @Composable
-private fun HomeScreen(modifier: Modifier = Modifier, onOpen: (Page) -> Unit) {
+private fun HomeScreen(modifier: Modifier = Modifier, homeTemperature: String, homeWeatherCode: Int, homeIsDay: Boolean, onWeatherClick: () -> Unit, onOpen: (Page) -> Unit) {
     Column(
         modifier = modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Header()
-        WeatherStrip()
+        Header(homeTemperature, homeWeatherCode, homeIsDay, onWeatherClick)
         Row(Modifier.weight(0.92f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             HomeTile("Parcellák", "Táblák és kultúrák", Icons.Rounded.Map, Modifier.weight(1f)) { onOpen(Page.PARCELS) }
             HomeTile("Munkanapló", "Tervezett és végzett munkák", Icons.Rounded.Assignment, Modifier.weight(1f)) { onOpen(Page.LOGBOOK) }
@@ -111,7 +164,7 @@ private fun HomeScreen(modifier: Modifier = Modifier, onOpen: (Page) -> Unit) {
 }
 
 @Composable
-private fun Header() {
+private fun Header(homeTemperature: String, homeWeatherCode: Int, homeIsDay: Boolean, onWeatherClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
         Image(
             painter = painterResource(id = R.drawable.ic_jumis_foreground),
@@ -125,13 +178,22 @@ private fun Header() {
         }
         Spacer(Modifier.weight(1f))
         Row(
-            Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xFFEAF2E3)).padding(horizontal = 11.dp, vertical = 8.dp),
+            Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xFFEAF2E3))
+                .clickable(onClick = onWeatherClick).padding(horizontal = 11.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Rounded.WbSunny, contentDescription = null, tint = Leaf, modifier = Modifier.size(22.dp))
+            val weatherIcon = when {
+                homeTemperature == "—°" || homeWeatherCode < 0 -> Icons.Rounded.Cloud
+                homeWeatherCode == 0 -> Icons.Rounded.WbSunny
+                homeWeatherCode in 51..67 || homeWeatherCode in 80..82 || homeWeatherCode in 95..99 -> Icons.Rounded.WaterDrop
+                homeWeatherCode in 1..3 || homeWeatherCode in 45..48 -> Icons.Rounded.Cloud
+                homeIsDay -> Icons.Rounded.WbSunny
+                else -> Icons.Rounded.Cloud
+            }
+            Icon(weatherIcon, contentDescription = "Időjárás", tint = Leaf, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(7.dp))
             Column {
-                Text("—°", color = Forest, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(homeTemperature, color = Forest, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 Text("Időjárás", color = Muted, fontSize = 9.sp)
             }
         }
@@ -291,6 +353,7 @@ private fun ModuleScreen(page: Page, modifier: Modifier = Modifier, onBack: () -
                         Page.LOGBOOK -> "Elvégzett munkák, rövid bejegyzések és megfigyelések."
                         Page.DOCUMENTS -> "Számlák, dokumentumok és támogatási iratok."
                         Page.AI -> "Fotó alapján történő növény- és kártevő-azonosítás, valamint gazdálkodási kérdések."
+                        Page.WEATHER -> ""
                         Page.HOME -> ""
                     },
                     color = Muted,
