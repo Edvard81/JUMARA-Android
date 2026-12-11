@@ -82,6 +82,8 @@ private fun JumaraApp() {
     val fused = remember { LocationServices.getFusedLocationProviderClient(context) }
     val scope = rememberCoroutineScope()
     var page by remember { mutableStateOf(Page.HOME) }
+    var updateCheckRequest by remember { mutableIntStateOf(0) }
+    var updateStatus by remember { mutableStateOf("Az ellenőrzés még nem történt meg.") }
     var homeTemperature by remember { mutableStateOf(weatherPrefs.getString("temperature", "—°") ?: "—°") }
     var homeWeatherCode by remember { mutableIntStateOf(weatherPrefs.getInt("weather_code", -1)) }
     var homeIsDay by remember { mutableStateOf(weatherPrefs.getBoolean("is_day", true)) }
@@ -112,6 +114,10 @@ private fun JumaraApp() {
         }
     }
     MaterialTheme {
+        AppUpdateChecker(
+            checkRequest = updateCheckRequest,
+            onStatusChange = { updateStatus = it }
+        )
         Scaffold(
             containerColor = CanvasBg,
             bottomBar = {
@@ -137,7 +143,9 @@ private fun JumaraApp() {
                 else -> ModuleScreen(
                     page = page,
                     modifier = Modifier.padding(padding),
-                    onBack = { page = Page.HOME }
+                    onBack = { page = Page.HOME },
+                    onCheckUpdates = { updateCheckRequest++ },
+                    updateStatus = updateStatus
                 )
             }
         }
@@ -326,7 +334,14 @@ private fun BottomNavigationBar(selected: Page, onSelect: (Page) -> Unit) {
 }
 
 @Composable
-private fun ModuleScreen(page: Page, modifier: Modifier = Modifier, onBack: () -> Unit) {
+private fun ModuleScreen(
+    page: Page,
+    modifier: Modifier = Modifier,
+    onBack: () -> Unit,
+    onCheckUpdates: () -> Unit,
+    updateStatus: String
+) {
+    val context = LocalContext.current
     Column(
         modifier.fillMaxSize().padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
@@ -360,7 +375,17 @@ private fun ModuleScreen(page: Page, modifier: Modifier = Modifier, onBack: () -
                     fontSize = 13.sp,
                     lineHeight = 19.sp
                 )
-                Text("Ez a modul még nincs adatforráshoz kapcsolva.", color = Color(0xFF98713C), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                if (page == Page.SETTINGS) {
+                    HorizontalDivider(color = Color(0xFFE6EBE3))
+                    Text("Alkalmazásfrissítés", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("Telepített verzió: ${context.packageManager.getPackageInfo(context.packageName, 0).versionName}", color = Muted, fontSize = 12.sp)
+                    Text(updateStatus, color = Muted, fontSize = 12.sp)
+                    Button(onClick = onCheckUpdates, modifier = Modifier.fillMaxWidth()) {
+                        Text("Frissítések keresése")
+                    }
+                } else {
+                    Text("Ez a modul még nincs adatforráshoz kapcsolva.", color = Color(0xFF98713C), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }

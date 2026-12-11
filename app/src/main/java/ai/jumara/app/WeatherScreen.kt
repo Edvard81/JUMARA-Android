@@ -387,8 +387,8 @@ private fun RadarContent(latitude: Double, longitude: Double) {
                     val html = """
                         <!doctype html>
                         <html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-                        <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
-                        <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+                        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"/>
+                        <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
                         <style>
                           *{box-sizing:border-box} html,body{height:100%;margin:0;font-family:Arial,sans-serif;background:#f4f6ef;color:#173d2f}
                           #toolbar{height:74px;padding:7px 9px;background:#fff;display:flex;flex-direction:column;gap:5px}
@@ -433,9 +433,13 @@ private fun RadarContent(latitude: Double, longitude: Double) {
                                 selected=Math.max(0,Math.min(index,frames.length-1));
                                 const frame=frames[selected];
                                 if(activeLayer)map.removeLayer(activeLayer);
-                                const url=frame.host+frame.path+'/256/{z}/{x}/{y}/10/1_1.png?arrows=dark&cells=dark';
+                                const framePath=frame.path.startsWith('/')?frame.path:('/'+frame.path);
+                                const url=frame.host+framePath+'/256/{z}/{x}/{y}/7/1_0.png?arrows=dark&cells=dark';
                                 activeLayer=L.tileLayer(url,{opacity:0.78,maxNativeZoom:12,maxZoom:18,
                                   attribution:'Radar és mozgásbecslés: <a href="https://librewxr.net/">LibreWXR</a>'}).addTo(map);
+                                activeLayer.on('tileerror',function(){
+                                  status.textContent='A radarképek letöltése sikertelen. A térkép elérhető, de a radarforrás most nem válaszol.';
+                                });
                                 slider.value=String(selected);
                                 const isForecast=frame.kind==='forecast';
                                 const offset=isForecast?Math.max(0,Math.round((frame.time-lastObserved)/60)):0;
@@ -484,7 +488,9 @@ private fun RadarContent(latitude: Double, longitude: Double) {
                                   const response=await fetch(API+'/public/weather-maps.json?ts='+Date.now(),{cache:'no-store'});
                                   if(!response.ok)throw new Error('radar metadata '+response.status);
                                   const data=await response.json();
-                                  const host=(data.host||API).replace(/\/$/,'');
+                                  const advertisedHost=String(data.host||API).replace(/\/$/,'');
+                                  // Never request insecure HTTP tiles from this HTTPS WebView origin.
+                                  const host=advertisedHost.startsWith('https://')?advertisedHost:API;
                                   const past=(data.radar&&data.radar.past)||[];
                                   const nowcast=(data.radar&&data.radar.nowcast)||[];
                                   const nextFrames=past.map(f=>({time:f.time,path:f.path,host:host,kind:'observed'}))
