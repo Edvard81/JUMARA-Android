@@ -378,8 +378,43 @@ private fun RadarContent(latitude: Double, longitude: Double) {
         AndroidView(
             modifier = Modifier.fillMaxWidth().height(470.dp),
             factory = { context ->
+                val fallbackUrls = listOf(
+                    "https://vojvodinameteo.rs/mapa-padavina/",
+                    "https://hidmet.gov.rs/ciril/osmotreni/radarska3.php"
+                )
+                var activeFallbackIndex = -1
                 WebView(context).apply {
-                    webViewClient = WebViewClient()
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
+                            val target = request?.url?.toString().orEmpty()
+                            activeFallbackIndex = fallbackUrls.indexOfFirst { target.startsWith(it) }
+                            return false
+                        }
+                        override fun onReceivedError(view: WebView?, request: android.webkit.WebResourceRequest?, error: android.webkit.WebResourceError?) {
+                            super.onReceivedError(view, request, error)
+                            if (request?.isForMainFrame == true && activeFallbackIndex >= 0) {
+                                loadNextFallback(view)
+                            }
+                        }
+                        override fun onReceivedHttpError(view: WebView?, request: android.webkit.WebResourceRequest?, errorResponse: android.webkit.WebResourceResponse?) {
+                            super.onReceivedHttpError(view, request, errorResponse)
+                            if (request?.isForMainFrame == true && (errorResponse?.statusCode ?: 200) >= 400 && activeFallbackIndex >= 0) {
+                                loadNextFallback(view)
+                            }
+                        }
+                        private fun loadNextFallback(view: WebView?) {
+                            val next = activeFallbackIndex + 1
+                            if (next < fallbackUrls.size) {
+                                activeFallbackIndex = next
+                                view?.loadUrl(fallbackUrls[next])
+                            } else {
+                                activeFallbackIndex = fallbackUrls.size
+                                view?.loadDataWithBaseURL("https://jumara.local/",
+                                    """<!doctype html><html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font-family:Arial;padding:20px;color:#173d2f"><h3>A radarforrások most nem érhetők el</h3><p>A két tartalék radar közvetlen betöltése is sikertelen volt. Ellenőrizd az internetkapcsolatot, majd próbáld újra.</p><a href="https://vojvodinameteo.rs/mapa-padavina/">VojvodinaMeteo megnyitása</a><br><br><a href="https://hidmet.gov.rs/ciril/osmotreni/radarska3.php">RHMZ radar megnyitása</a></body></html>""",
+                                    "text/html","UTF-8",null)
+                            }
+                        }
+                    }
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     settings.loadsImagesAutomatically = true
