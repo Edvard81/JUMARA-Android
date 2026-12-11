@@ -378,8 +378,68 @@ private fun RadarContent(latitude: Double, longitude: Double) {
         AndroidView(
             modifier = Modifier.fillMaxWidth().height(470.dp),
             factory = { context ->
+                val fallbackUrls = listOf(
+                    "https://vojvodinameteo.rs/mapa-padavina/",
+                    "https://hidmet.gov.rs/ciril/osmotreni/radarska3.php"
+                )
+                var activeFallbackIndex = -1
                 WebView(context).apply {
-                    webViewClient = WebViewClient()
+                    webViewClient = object : WebViewClient() {
+                        private val fallbackHandler = android.os.Handler(android.os.Looper.getMainLooper())
+                        private var fallbackTimeout: Runnable? = null
+                        override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                            super.onPageStarted(view, url, favicon)
+                            val current = fallbackUrls.getOrNull(activeFallbackIndex)
+                            if (current != null && url?.startsWith(current) == true) {
+                                fallbackTimeout?.let { fallbackHandler.removeCallbacks(it) }
+                                fallbackTimeout = Runnable { loadNextFallback(view) }
+                                fallbackHandler.postDelayed(fallbackTimeout!!, 18000L)
+                            }
+                        }
+                        override fun onPageFinished(view: WebView?, url: String?) {
+                            super.onPageFinished(view, url)
+                            val current = fallbackUrls.getOrNull(activeFallbackIndex)
+                            if (current != null && url?.startsWith(current) == true) {
+                                fallbackTimeout?.let { fallbackHandler.removeCallbacks(it) }
+                                fallbackTimeout = null
+                            }
+                        }
+                        override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
+                            val target = request?.url?.toString().orEmpty()
+                            activeFallbackIndex = fallbackUrls.indexOfFirst { target.startsWith(it) }
+                            return false
+                        }
+                        override fun onReceivedError(view: WebView?, request: android.webkit.WebResourceRequest?, error: android.webkit.WebResourceError?) {
+                            super.onReceivedError(view, request, error)
+                            val failedUrl = request?.url?.toString().orEmpty()
+                            if (request?.isForMainFrame == true && activeFallbackIndex >= 0 &&
+                                failedUrl.startsWith(fallbackUrls[activeFallbackIndex])) {
+                                loadNextFallback(view)
+                            }
+                        }
+                        override fun onReceivedHttpError(view: WebView?, request: android.webkit.WebResourceRequest?, errorResponse: android.webkit.WebResourceResponse?) {
+                            super.onReceivedHttpError(view, request, errorResponse)
+                            val failedUrl = request?.url?.toString().orEmpty()
+                            if (request?.isForMainFrame == true && (errorResponse?.statusCode ?: 200) >= 400 &&
+                                activeFallbackIndex >= 0 && failedUrl.startsWith(fallbackUrls[activeFallbackIndex])) {
+                                loadNextFallback(view)
+                            }
+                        }
+                        private fun loadNextFallback(view: WebView?) {
+                            fallbackTimeout?.let { fallbackHandler.removeCallbacks(it) }
+                            fallbackTimeout = null
+                            val next = activeFallbackIndex + 1
+                            if (next < fallbackUrls.size) {
+                                activeFallbackIndex = next
+                                view?.loadUrl(fallbackUrls[next])
+                            } else {
+                                activeFallbackIndex = fallbackUrls.size
+                                view?.loadDataWithBaseURL("https://jumara.local/",
+                                    """<!doctype html><html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font-family:Arial;padding:20px;color:#173d2f"><h3>A radarforrások most nem érhetők el</h3><p>A két tartalék radar közvetlen betöltése is sikertelen volt. Ellenőrizd az internetkapcsolatot, majd próbáld újra.</p><a href="https://vojvodinameteo.rs/mapa-padavina/">VojvodinaMeteo megnyitása</a><br><br><a href="https://hidmet.gov.rs/ciril/osmotreni/radarska3.php">RHMZ radar megnyitása</a></body></html>""",
+                                    "text/html","UTF-8",null)
+                            }
+                        }
+                    }
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     settings.loadsImagesAutomatically = true
@@ -399,7 +459,6 @@ private fun RadarContent(latitude: Double, longitude: Double) {
                           #timeline{width:100%;accent-color:#347d9f;margin:0}
                           #labels{display:flex;justify-content:space-between;font-size:9px;color:#718078}
                           #map{height:calc(100% - 74px);width:100%}
-                          #fallback{display:none;width:100%;height:calc(100% - 74px);border:0;background:white}
                           .leaflet-control-attribution{font-size:8px!important}
                         </style></head>
                         <body>
@@ -414,7 +473,6 @@ private fun RadarContent(latitude: Double, longitude: Double) {
                             <div id="labels"><span>2 órája</span><span>Most → +60 perc</span></div>
                           </div>
                           <div id="map"></div>
-                          <iframe id="fallback" title="Tartalék csapadékradar" referrerpolicy="strict-origin-when-cross-origin"></iframe>
                           <script>
                             window.addEventListener('load',function(){
                             (function(){
@@ -422,7 +480,6 @@ private fun RadarContent(latitude: Double, longitude: Double) {
                               const lat=$latitude, lon=$longitude;
                               const status=document.getElementById('status');
                               const mapElement=document.getElementById('map');
-                              const fallbackFrame=document.getElementById('fallback');
                               const slider=document.getElementById('timeline');
                               const playButton=document.getElementById('play');
                               const fallbackSources=[
@@ -442,26 +499,10 @@ private fun RadarContent(latitude: Double, longitude: Double) {
                                   return;
                                 }
                                 const source=fallbackSources[fallbackIndex];
-                                mapElement.style.display='none';
-                                fallbackFrame.style.display='block';
-                                fallbackFrame.onload=function(){
-                                  if(fallbackTimer){clearTimeout(fallbackTimer);fallbackTimer=null;}
-                                  status.textContent='Tartalék radar: '+source.name+' · '+reason;
-                                };
-                                fallbackFrame.onerror=function(){
-                                  if(fallbackTimer){clearTimeout(fallbackTimer);fallbackTimer=null;}
-                                  status.textContent=source.name+' nem tölthető be; következő tartalék keresése…';
-                                  showFallback('az előző forrás nem töltődött be',true);
-                                };
-                                status.textContent='A főradar nem működik. Tartalék betöltése: '+source.name+'…';
-                                fallbackFrame.src=source.url;
-                                fallbackTimer=setTimeout(function(){
-                                  if(fallbackIndex<fallbackSources.length-1){
-                                    showFallback('időtúllépés a tartalék forrásnál',true);
-                                  }else{
-                                    status.textContent='A tartalék oldal lassan vagy hibásan töltődik be. Próbáld a „Másik radar” gombot.';
-                                  }
-                                },18000);
+                                status.textContent='A főradar nem működik. Közvetlen oldalbetöltés: '+source.name+'…';
+                                // A radarforrások gyakran tiltják az iframe-be ágyazást.
+                                // Felső szintű WebView-navigációval töltjük be őket.
+                                window.location.href=source.url;
                               }
                               document.getElementById('nextSource').addEventListener('click',function(){
                                 if(fallbackIndex<0)showFallback('kézi forrásváltás',false);
