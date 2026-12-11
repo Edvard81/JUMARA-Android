@@ -387,8 +387,8 @@ private fun RadarContent(latitude: Double, longitude: Double) {
                     val html = """
                         <!doctype html>
                         <html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-                        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"/>
-                        <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+                        <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css'"/>
+                        <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js'"></script>
                         <style>
                           *{box-sizing:border-box} html,body{height:100%;margin:0;font-family:Arial,sans-serif;background:#f4f6ef;color:#173d2f}
                           #toolbar{height:74px;padding:7px 9px;background:#fff;display:flex;flex-direction:column;gap:5px}
@@ -416,6 +416,10 @@ private fun RadarContent(latitude: Double, longitude: Double) {
                             (function(){
                               const API='https://api.librewxr.net';
                               const lat=$latitude, lon=$longitude;
+                              if(!window.L){
+                                status.textContent='A térképmotor nem töltődött be. Ellenőrizd az internetkapcsolatot, majd frissítsd a radart.';
+                                return;
+                              }
                               const map=L.map('map',{zoomControl:true}).setView([lat,lon],8);
                               L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
                                 maxZoom:18,attribution:'© OpenStreetMap'
@@ -511,7 +515,8 @@ private fun RadarContent(latitude: Double, longitude: Double) {
                                   await loadCells();
                                   if(wasPlaying)start();
                                 }catch(e){
-                                  status.textContent='A radar jelenleg nem érhető el. Próbáld később.';
+                                  const detail=(e&&e.message)?e.message:String(e);
+                                  status.textContent='A radaradatok betöltése sikertelen ('+detail+'). Próbáld később.';
                                 }
                               }
                               refresh();
