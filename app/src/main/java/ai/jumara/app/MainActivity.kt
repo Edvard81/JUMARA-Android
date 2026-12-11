@@ -112,6 +112,7 @@ private fun JumaraApp() {
         }
     }
     MaterialTheme {
+        AppUpdateChecker()
         Scaffold(
             containerColor = CanvasBg,
             bottomBar = {
