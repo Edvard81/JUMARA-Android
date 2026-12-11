@@ -399,7 +399,6 @@ private fun RadarContent(latitude: Double, longitude: Double) {
                           #timeline{width:100%;accent-color:#347d9f;margin:0}
                           #labels{display:flex;justify-content:space-between;font-size:9px;color:#718078}
                           #map{height:calc(100% - 74px);width:100%}
-                          #fallback{display:none;width:100%;height:calc(100% - 74px);border:0;background:white}
                           .leaflet-control-attribution{font-size:8px!important}
                         </style></head>
                         <body>
@@ -414,7 +413,6 @@ private fun RadarContent(latitude: Double, longitude: Double) {
                             <div id="labels"><span>2 órája</span><span>Most → +60 perc</span></div>
                           </div>
                           <div id="map"></div>
-                          <iframe id="fallback" title="Tartalék csapadékradar" referrerpolicy="strict-origin-when-cross-origin"></iframe>
                           <script>
                             window.addEventListener('load',function(){
                             (function(){
@@ -422,7 +420,6 @@ private fun RadarContent(latitude: Double, longitude: Double) {
                               const lat=$latitude, lon=$longitude;
                               const status=document.getElementById('status');
                               const mapElement=document.getElementById('map');
-                              const fallbackFrame=document.getElementById('fallback');
                               const slider=document.getElementById('timeline');
                               const playButton=document.getElementById('play');
                               const fallbackSources=[
@@ -442,26 +439,10 @@ private fun RadarContent(latitude: Double, longitude: Double) {
                                   return;
                                 }
                                 const source=fallbackSources[fallbackIndex];
-                                mapElement.style.display='none';
-                                fallbackFrame.style.display='block';
-                                fallbackFrame.onload=function(){
-                                  if(fallbackTimer){clearTimeout(fallbackTimer);fallbackTimer=null;}
-                                  status.textContent='Tartalék radar: '+source.name+' · '+reason;
-                                };
-                                fallbackFrame.onerror=function(){
-                                  if(fallbackTimer){clearTimeout(fallbackTimer);fallbackTimer=null;}
-                                  status.textContent=source.name+' nem tölthető be; következő tartalék keresése…';
-                                  showFallback('az előző forrás nem töltődött be',true);
-                                };
-                                status.textContent='A főradar nem működik. Tartalék betöltése: '+source.name+'…';
-                                fallbackFrame.src=source.url;
-                                fallbackTimer=setTimeout(function(){
-                                  if(fallbackIndex<fallbackSources.length-1){
-                                    showFallback('időtúllépés a tartalék forrásnál',true);
-                                  }else{
-                                    status.textContent='A tartalék oldal lassan vagy hibásan töltődik be. Próbáld a „Másik radar” gombot.';
-                                  }
-                                },18000);
+                                status.textContent='A főradar nem működik. Közvetlen oldalbetöltés: '+source.name+'…';
+                                // A radarforrások gyakran tiltják az iframe-be ágyazást.
+                                // Felső szintű WebView-navigációval töltjük be őket.
+                                window.location.href=source.url;
                               }
                               document.getElementById('nextSource').addEventListener('click',function(){
                                 if(fallbackIndex<0)showFallback('kézi forrásváltás',false);
