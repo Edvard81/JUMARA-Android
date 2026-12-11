@@ -30,7 +30,6 @@ import java.net.URL
 
 private data class AvailableUpdate(
     val versionName: String,
-    val versionCode: Long,
     val apkUrl: String,
     val notes: String
 )
@@ -116,25 +115,19 @@ internal fun AppUpdateChecker() {
                             break
                         }
                     }
-                    val latestCode = json.optLong("version_code", -1L)
-                    val tag = json.optString("tag_name", "")
-                    val versionName = tag.removePrefix("v")
-                    val versionCode = if (latestCode > 0) latestCode else versionName.split(".").let { parts ->
-                        if (parts.size >= 3) {
-                            val major = parts[0].toLongOrNull() ?: 0L
-                            val minor = parts[1].toLongOrNull() ?: 0L
-                            val patch = parts[2].substringBefore("-").toLongOrNull() ?: 0L
-                            major * 10000L + minor * 100L + patch
-                        } else -1L
-                    }
-                    val localCode = if (Build.VERSION.SDK_INT >= 28) {
-                        context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
-                    } else {
-                        @Suppress("DEPRECATION")
-                        context.packageManager.getPackageInfo(context.packageName, 0).versionCode.toLong()
-                    }
-                    if (versionCode > localCode && apkUrl != null) {
-                        AvailableUpdate(versionName, versionCode, apkUrl, json.optString("body", "").take(1200))
+                    val versionName = json.optString("tag_name", "").removePrefix("v")
+                    val installedVersion = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "0.0.0"
+                    fun versionParts(value: String): List<Int> =
+                        value.substringBefore("-").split(".").map { it.toIntOrNull() ?: 0 }
+                    val latestParts = versionParts(versionName)
+                    val installedParts = versionParts(installedVersion)
+                    val isNewer = (0 until maxOf(latestParts.size, installedParts.size)).firstNotNullOfOrNull { index ->
+                        val latestPart = latestParts.getOrElse(index) { 0 }
+                        val installedPart = installedParts.getOrElse(index) { 0 }
+                        if (latestPart != installedPart) latestPart > installedPart else null
+                    } ?: false
+                    if (isNewer && apkUrl != null) {
+                        AvailableUpdate(versionName, apkUrl, json.optString("body", "").take(1200))
                     } else null
                 } finally {
                     connection.disconnect()
