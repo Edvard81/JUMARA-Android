@@ -54,5 +54,8 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("com.google.android.gms:play-services-location:21.3.0")
+    // Pure-Java readers: no Android native HDF5 binaries required.
+    implementation("io.jhdf:jhdf:0.9.4")
+    implementation("org.locationtech.proj4j:proj4j:1.1.5")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
