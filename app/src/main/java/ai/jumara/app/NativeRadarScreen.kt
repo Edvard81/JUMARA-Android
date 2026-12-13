@@ -207,12 +207,19 @@ private object NativeOperaRadarRepository {
     private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
 
     private fun parseCoverage(root: JSONObject): List<NativeRadarFrame> {
-        val coverage = root.optJSONArray("coverages")?.optJSONObject(0) ?: root
+        val coverages = root.optJSONArray("coverages")
+        val items = if (coverages != null && coverages.length() > 0) {
+            (0 until coverages.length()).mapNotNull { coverages.optJSONObject(it) }
+        } else listOf(root)
+        return items.flatMap { parseSingleCoverage(it) }
+    }
+
+    private fun parseSingleCoverage(coverage: JSONObject): List<NativeRadarFrame> {
         val domain = coverage.optJSONObject("domain") ?: throw IllegalStateException("Hiányzó CoverageJSON domain")
         val axes = domain.optJSONObject("axes") ?: throw IllegalStateException("Hiányzó koordinátatengelyek")
         val x = axisValues(axes, "x")
         val y = axisValues(axes, "y")
-        val times = axisValues(axes, "t").ifEmpty { listOf("Most") }
+        val times = axisValues(axes, "t").ifEmpty { listOf("Időpont nem közölt") }
         if (x.size < 2 || y.size < 2) throw IllegalStateException("A radar rács túl kicsi")
         val ranges = coverage.optJSONObject("ranges") ?: throw IllegalStateException("Hiányzó radarértékek")
         val rangeKey = ranges.keys().asSequence().firstOrNull() ?: throw IllegalStateException("Üres radartartomány")
@@ -238,13 +245,12 @@ private object NativeOperaRadarRepository {
                 indices[xIndex] = xi
                 var flatIndex = 0
                 for (i in indices.indices) flatIndex = flatIndex * (shape.getOrNull(i) ?: 1) + indices[i]
-                val value = values.getOrNull(flatIndex) ?: Double.NaN
-                pixels[yi * nx + xi] = rainColor(value)
+                pixels[yi * nx + xi] = rainColor(values.getOrNull(flatIndex) ?: Double.NaN)
             }
             val bitmap = Bitmap.createBitmap(nx, ny, Bitmap.Config.ARGB_8888)
             bitmap.setPixels(pixels, 0, nx, 0, 0, nx, ny)
             NativeRadarFrame(times.getOrNull(ti) ?: "Radaradat", bitmap)
-        }.filter { it.bitmap.width > 1 && it.bitmap.height > 1 }
+        }
     }
 
     private fun axisValues(axes: JSONObject, name: String): List<String> {
