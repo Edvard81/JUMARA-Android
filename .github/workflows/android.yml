@@ -21,6 +21,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Probe live OPERA radar data (non-blocking)
+        continue-on-error: true
+        run: python3 scripts/radar_api_probe.py
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
