@@ -1,47 +1,40 @@
 #!/usr/bin/env python3
-"""Probe the documented OPERA composite endpoint and report CoverageJSON grid shape."""
+"""Inspect a live OPERA RATE composite and its actual ODIM HDF5 raster."""
 import datetime as dt
+import io
 import json
-import urllib.error
 import urllib.parse
 import urllib.request
+import h5py
 
-now = dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=10)
+now = dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=5)
 start = now - dt.timedelta(hours=2)
 fmt = lambda value: value.strftime("%Y-%m-%dT%H:%MZ")
 period = f"{fmt(start)}/{fmt(now)}"
 base = "https://api.meteogate.eu/eu-eumetnet-weather-radar/collections/observations/locations/0-20010-0-OPERA"
-tests = [
-    ("RATE ODIM CoverageJSON", {"datetime": period, "standard_name": "RATE", "method": "comp", "format": "ODIM", "f": "CoverageJSON"}),
-    ("DBZH ODIM CoverageJSON", {"datetime": period, "standard_name": "DBZH", "method": "comp", "format": "ODIM", "f": "CoverageJSON"}),
-    ("RATE COG CoverageJSON", {"datetime": period, "standard_name": "RATE", "method": "comp", "format": "COG", "f": "CoverageJSON"}),
-    ("ACRR ODIM CoverageJSON", {"datetime": period, "standard_name": "ACRR", "method": "comp", "format": "ODIM", "f": "CoverageJSON"}),
-]
-for label, params in tests:
-    url = base + "?" + urllib.parse.urlencode(params)
-    req = urllib.request.Request(url, headers={"Accept": "application/json, application/prs.coverage+json", "User-Agent": "JUMARA.ai radar API probe"})
-    try:
-        with urllib.request.urlopen(req, timeout=25) as response:
-            body, status, content_type = response.read(), response.status, response.headers.get("Content-Type")
-    except urllib.error.HTTPError as error:
-        body, status, content_type = error.read(), error.code, error.headers.get("Content-Type")
-    except Exception as error:
-        print("TEST:", label, "ERROR:", repr(error))
-        continue
-    print("TEST:", label, "HTTP:", status, "TYPE:", content_type, "BYTES:", len(body))
-    if not body:
-        continue
-    try:
-        payload = json.loads(body)
-        print("ROOT:", payload.get("type"), "KEYS:", sorted(payload.keys()))
-        print("LINKS:", json.dumps(payload.get("links", []), ensure_ascii=False)[:2500])
-        coverages = payload.get("coverages") or [payload]
-        print("COVERAGES:", len(coverages))
-        for ci, coverage in enumerate(coverages[:2]):
-            axes = coverage.get("domain", {}).get("axes", {})
-            ranges = coverage.get("ranges", {})
-            print("COVERAGE", ci, "AXES:", {k: {"n": len(v.get("values", [])), "first": v.get("values", [])[:2]} for k,v in axes.items()})
-            print("RANGES:", {k: {"axisNames":v.get("axisNames"),"shape":v.get("shape"),"values_count":len(v.get("values",[])) if isinstance(v.get("values"),list) else None} for k,v in ranges.items()})
-            print("PARAMETERS:", json.dumps(coverage.get("parameters", {}), ensure_ascii=False)[:1200])
-    except Exception as error:
-        print("NON_JSON:", repr(error), "BODY:", body[:400])
+params = {"datetime": period, "standard_name": "RATE", "method": "comp", "format": "ODIM", "f": "CoverageJSON"}
+url = base + "?" + urllib.parse.urlencode(params)
+req = urllib.request.Request(url, headers={"Accept": "application/prs.coverage+json", "User-Agent": "JUMARA.ai radar API probe"})
+with urllib.request.urlopen(req, timeout=30) as response:
+    payload = json.loads(response.read())
+print("METEOGATE_TYPE:", payload.get("type"))
+links = [item.get("href") for item in payload.get("links", []) if item.get("rel") == "items" and item.get("type") == "application/x-odim"]
+print("ODIM_FILES:", len(links))
+if not links:
+    raise RuntimeError("No ODIM HDF5 data links returned")
+sample_url = links[-1]
+print("SAMPLE_URL:", sample_url)
+with urllib.request.urlopen(urllib.request.Request(sample_url, headers={"User-Agent": "JUMARA.ai radar data"}), timeout=45) as response:
+    binary = response.read()
+print("HDF5_BYTES:", len(binary))
+with h5py.File(io.BytesIO(binary), "r") as h5:
+    def visitor(name, obj):
+        if isinstance(obj, h5py.Dataset):
+            print("DATASET:", "/" + name, "SHAPE:", obj.shape, "DTYPE:", obj.dtype, "SAMPLE:", repr(obj[...].reshape(-1)[:12].tolist()))
+        elif isinstance(obj, h5py.Group):
+            print("GROUP:", "/" + name)
+        for key, value in obj.attrs.items():
+            if key in ("gain", "offset", "nodata", "undetect", "projdef", "xsize", "ysize", "xscale", "yscale", "xoff", "yoff", "LL_lon", "LL_lat", "UL_lon", "UL_lat", "UR_lon", "UR_lat", "LR_lon", "LR_lat", "product", "object", "date", "time", "startdate", "starttime", "enddate", "endtime"):
+                print("ATTR:", "/" + name, key, repr(value))
+    h5.visititems(visitor)
+    print("ROOT_ATTRS:", {k: repr(v) for k,v in h5.attrs.items()})
