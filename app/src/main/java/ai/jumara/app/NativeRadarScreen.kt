@@ -207,13 +207,14 @@ private object NativeOperaRadarRepository {
     private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
 
     private fun parseCoverage(root: JSONObject): List<NativeRadarFrame> {
-        val domain = root.optJSONObject("domain") ?: throw IllegalStateException("Hiányzó CoverageJSON domain")
+        val coverage = root.optJSONArray("coverages")?.optJSONObject(0) ?: root
+        val domain = coverage.optJSONObject("domain") ?: throw IllegalStateException("Hiányzó CoverageJSON domain")
         val axes = domain.optJSONObject("axes") ?: throw IllegalStateException("Hiányzó koordinátatengelyek")
         val x = axisValues(axes, "x")
         val y = axisValues(axes, "y")
         val times = axisValues(axes, "t").ifEmpty { listOf("Most") }
         if (x.size < 2 || y.size < 2) throw IllegalStateException("A radar rács túl kicsi")
-        val ranges = root.optJSONObject("ranges") ?: throw IllegalStateException("Hiányzó radarértékek")
+        val ranges = coverage.optJSONObject("ranges") ?: throw IllegalStateException("Hiányzó radarértékek")
         val rangeKey = ranges.keys().asSequence().firstOrNull() ?: throw IllegalStateException("Üres radartartomány")
         val range = ranges.getJSONObject(rangeKey)
         val values = flatten(range.optJSONArray("values") ?: throw IllegalStateException("Hiányzó radarmérési tömb"))
