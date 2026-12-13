@@ -37,7 +37,7 @@ jobs:
           gradle-version: '8.9'
       - name: Test OPERA HDF5 reader and build APK
         env:
-          OPERA_SAMPLE_H5: radar-probe/opera-sample.h5
+          OPERA_SAMPLE_H5: ${{ github.workspace }}/radar-probe/opera-sample.h5
         run: gradle --no-daemon testDebugUnitTest assembleDebug
       - name: Upload APK
         uses: actions/upload-artifact@v4
