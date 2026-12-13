@@ -21,7 +21,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Probe live OPERA radar data (non-blocking)
+      - name: Install HDF5 probe dependency
+        run: python3 -m pip install --disable-pip-version-check h5py
+      - name: Probe live OPERA HDF5 raster (non-blocking)
         continue-on-error: true
         run: python3 scripts/radar_api_probe.py
       - name: Set up JDK 17
