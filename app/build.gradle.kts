@@ -57,5 +57,6 @@ dependencies {
     // Pure-Java readers: no Android native HDF5 binaries required.
     implementation("io.jhdf:jhdf:0.9.4")
     implementation("org.locationtech.proj4j:proj4j:1.1.5")
+    testImplementation("junit:junit:4.13.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
