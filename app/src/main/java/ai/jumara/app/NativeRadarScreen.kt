@@ -175,10 +175,10 @@ private object NativeOperaRadarRepository {
     suspend fun load(latitude: Double, longitude: Double): List<NativeRadarFrame> = withContext(Dispatchers.IO) {
         val now = Instant.now().minusSeconds(5 * 60L)
         val start = now.minusSeconds(2 * 60 * 60L)
-        val coords = polygon(latitude, longitude)
-        val query = "coords=${enc(coords)}&datetime=${enc(utc.format(start) + "/" + utc.format(now))}" +
-            "&parameter-name=${enc("RATE:comp")}&f=CoverageJSON"
-        val connection = (URL("$BASE/collections/observations/area?$query").openConnection() as HttpURLConnection).apply {
+        // OPERA composites use the documented composite location endpoint.
+        val query = "datetime=${enc(utc.format(start) + "/" + utc.format(now))}" +
+            "&f=CoverageJSON&standard_name=RATE&method=comp&format=ODIM"
+        val connection = (URL("$BASE/collections/observations/locations/0-20010-0-OPERA?$query").openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 15000
             readTimeout = 25000
@@ -187,9 +187,13 @@ private object NativeOperaRadarRepository {
         }
         try {
             val code = connection.responseCode
-            if (code !in 200..299) throw IllegalStateException("HTTP $code")
+            if (code == 204) throw IllegalStateException("Az OPERA nem adott adatot erre az időszakra (HTTP 204)")
+            if (code !in 200..299) {
+                val detail = connection.errorStream?.bufferedReader()?.use { it.readText() }?.take(240)
+                throw IllegalStateException("HTTP $code${detail?.let { ": $it" } ?: ""}")
+            }
             val body = connection.inputStream.bufferedReader().use { it.readText() }
-            if (body.isBlank()) throw IllegalStateException("Üres radarválasz")
+            if (body.isBlank()) throw IllegalStateException("Üres radarválasz (HTTP $code)")
             parseCoverage(JSONObject(body))
         } finally {
             connection.disconnect()
