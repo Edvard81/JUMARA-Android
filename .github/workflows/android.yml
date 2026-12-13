@@ -21,6 +21,11 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Install HDF5 probe dependency
+        run: python3 -m pip install --disable-pip-version-check h5py
+      - name: Probe live OPERA HDF5 raster (non-blocking)
+        continue-on-error: true
+        run: python3 scripts/radar_api_probe.py
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -30,8 +35,10 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Build APK
-        run: gradle --no-daemon assembleDebug
+      - name: Test OPERA HDF5 reader and build APK
+        env:
+          OPERA_SAMPLE_H5: ${{ github.workspace }}/radar-probe/opera-sample.h5
+        run: gradle --no-daemon testDebugUnitTest assembleDebug
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
