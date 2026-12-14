@@ -75,7 +75,7 @@ internal data class NativeRadarFrame(
 )
 
 @Composable
-internal fun RadarScreen(latitude: Double, longitude: Double) {
+internal fun RadarScreen(latitude: Double, longitude: Double, modifier: Modifier = Modifier) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var frames by remember(latitude, longitude) { mutableStateOf<List<NativeRadarFrame>>(emptyList()) }
     var selected by remember(latitude, longitude) { mutableIntStateOf(0) }
@@ -122,12 +122,12 @@ internal fun RadarScreen(latitude: Double, longitude: Double) {
     }
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxSize(),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White)
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text("OPERA NIMBUS · csapadékradar", color = Color(0xFF173D2F), fontWeight = FontWeight.Bold, fontSize = 15.sp)
@@ -136,7 +136,7 @@ internal fun RadarScreen(latitude: Double, longitude: Double) {
                 color = Color(0xFF78847A), fontSize = 11.sp
             )
 
-            MapLibreRadarMap(latitude, longitude, frames.getOrNull(selected), Modifier.fillMaxWidth().height(560.dp))
+            MapLibreRadarMap(latitude, longitude, frames.getOrNull(selected), Modifier.fillMaxWidth().weight(1f).heightIn(min = 320.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Csapadékintenzitás (mm/óra)", color = Color(0xFF173D2F), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
