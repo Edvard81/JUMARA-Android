@@ -122,9 +122,9 @@ internal fun RadarScreen(latitude: Double, longitude: Double) {
             modifier = Modifier.fillMaxWidth().padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text("Saját radar-megjelenítő · EUMETNET OPERA", color = Color(0xFF173D2F), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text("OPERA CIRRUS · 5 perces radar", color = Color(0xFF173D2F), fontWeight = FontWeight.Bold, fontSize = 15.sp)
             Text(
-                "A letöltött OPERA mérési rácsból helyben rajzolt csapadéktérkép.",
+                "A radar-visszaverődés helyi térképi megjelenítése.",
                 color = Color(0xFF78847A), fontSize = 11.sp
             )
 
