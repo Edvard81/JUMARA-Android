@@ -281,7 +281,7 @@ private object NativeOperaRadarRepository {
                 links.optJSONObject(index)?.takeIf {
                     it.optString("rel") == "items" && it.optString("type") == "application/x-odim"
                 }?.optString("href")?.takeIf { it.startsWith("https://") }
-            }.sortedBy { href -> Regex("@(\\d{8}T\\d{4})@").find(href)?.groupValues?.get(1).orEmpty() }.takeLast(24)
+            }.sortedBy { href -> Regex("@(\\d{8}T\\d{4})@").find(href)?.groupValues?.get(1).orEmpty() }.takeLast(12)
             if (files.isEmpty()) throw IllegalStateException("Nem érkezett OPERA HDF5 fájl")
             files.map { href ->
                 val file = downloadHdf5(context, href)
@@ -341,7 +341,6 @@ private object NativeOperaRadarRepository {
             if (dimensions.size != 2) throw IllegalStateException("Nem kétdimenziós OPERA rács")
             val height = dimensions[0]
             val width = dimensions[1]
-            val raw = dataset.getDataFlat() ?: throw IllegalStateException("Az OPERA rács üres")
             val dataWhat = hdf.getByPath("/dataset1/data1/what") as? Group
                 ?: throw IllegalStateException("Hiányzó ODIM mérési metaadat")
             val where = hdf.getByPath("/where") as? Group
@@ -387,15 +386,29 @@ private object NativeOperaRadarRepository {
             val cropHeight = bottom - top
             if (cropWidth < 2 || cropHeight < 2) throw IllegalStateException("A radaradat nem fedi a kiválasztott térséget")
 
-            val outWidth = min(cropWidth, 900)
-            val outHeight = min(cropHeight, 900)
+            // Read only the local crop, in bounded row blocks. Never allocate the full
+            // pan-European OPERA matrix: it can exceed Android's per-app heap limit.
+            val outWidth = min(cropWidth, 700)
+            val outHeight = min(cropHeight, 700)
             val pixels = IntArray(outWidth * outHeight)
+            val rowsPerBlock = 128
+            var loadedBlockStart = -1
+            var loadedBlock: Any? = null
             for (y in 0 until outHeight) {
                 val sourceY = top + (y * cropHeight / outHeight)
+                val blockStart = top + ((sourceY - top) / rowsPerBlock) * rowsPerBlock
+                if (blockStart != loadedBlockStart) {
+                    val blockRows = min(rowsPerBlock, bottom - blockStart)
+                    loadedBlock = dataset.getData(
+                        longArrayOf(blockStart.toLong(), left.toLong()),
+                        intArrayOf(blockRows, cropWidth)
+                    ) ?: throw IllegalStateException("Az OPERA helyi radaradata üres")
+                    loadedBlockStart = blockStart
+                }
+                val localRow = java.lang.reflect.Array.get(loadedBlock, sourceY - loadedBlockStart)
                 for (x in 0 until outWidth) {
                     val sourceX = left + (x * cropWidth / outWidth)
-                    val index = sourceY * width + sourceX
-                    val value = numericValue(raw, index) * gain + offset
+                    val value = numericValue(localRow, sourceX - left) * gain + offset
                     pixels[y * outWidth + x] = reflectivityColor(value, noData, undetect)
                 }
             }
