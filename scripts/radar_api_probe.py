@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inspect a live OPERA CIRRUS DBZH composite and its actual ODIM HDF5 raster."""
+"""Inspect a live OPERA RATE rainfall composite and its actual ODIM HDF5 raster."""
 import datetime as dt
 import io
 import json
@@ -14,7 +14,7 @@ start = now - dt.timedelta(hours=2)
 fmt = lambda value: value.strftime("%Y-%m-%dT%H:%MZ")
 period = f"{fmt(start)}/{fmt(now)}"
 base = "https://api.meteogate.eu/eu-eumetnet-weather-radar/collections/observations/locations/0-20010-0-OPERA"
-params = {"datetime": period, "standard_name": "DBZH", "method": "comp", "format": "ODIM", "f": "CoverageJSON"}
+params = {"datetime": period, "standard_name": "RATE", "method": "comp", "format": "ODIM", "f": "CoverageJSON"}
 url = base + "?" + urllib.parse.urlencode(params)
 req = urllib.request.Request(url, headers={"Accept": "application/prs.coverage+json", "User-Agent": "JUMARA.ai radar API probe"})
 with urllib.request.urlopen(req, timeout=30) as response:
@@ -43,5 +43,5 @@ with h5py.File(io.BytesIO(binary), "r") as h5:
     h5.visititems(visitor)
     raster = h5["/dataset1/data1/data"][...]
     valid = raster[np.isfinite(raster) & (raster > -1000.0)]
-    print("VALID_PIXELS:", int(valid.size), "REFLECTIVITY_PIXELS:", int(np.count_nonzero(valid > 5.0)), "MIN:", float(valid.min()) if valid.size else None, "MAX:", float(valid.max()) if valid.size else None)
+    print("VALID_PIXELS:", int(valid.size), "NONZERO_RASTER_PIXELS:", int(np.count_nonzero(valid > 0.0)), "MIN:", float(valid.min()) if valid.size else None, "MAX:", float(valid.max()) if valid.size else None)
     print("ROOT_ATTRS:", {k: repr(v) for k,v in h5.attrs.items()})
