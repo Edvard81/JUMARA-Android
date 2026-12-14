@@ -55,6 +55,8 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("com.google.android.gms:play-services-location:21.3.0")
+    // Native interactive map engine; OpenGL ES backend for broad Android GPU compatibility.
+    implementation("org.maplibre.gl:android-sdk-opengl:13.6.1")
     // Pure-Java readers: no Android native HDF5 binaries required.
     implementation("io.jhdf:jhdf:0.9.4")
     implementation("org.locationtech.proj4j:proj4j:1.1.5")
