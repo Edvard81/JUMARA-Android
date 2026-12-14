@@ -150,6 +150,51 @@ internal fun AppUpdateChecker(checkRequest: Int, onStatusChange: (String) -> Uni
     }
 
     val available = update
+
+    // Download a published update automatically as soon as it is detected.
+    // Android still requires the user to approve installation in the system installer.
+    LaunchedEffect(available?.versionName) {
+        val pending = available
+        if (pending != null && downloadedApk == null && !downloading) {
+            downloading = true
+            message = "Az új verzió automatikus letöltése folyamatban…"
+            try {
+                val file = withContext(Dispatchers.IO) {
+                    val connection = (URL(pending.apkUrl).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 15000
+                        readTimeout = 30000
+                        instanceFollowRedirects = true
+                        setRequestProperty("User-Agent", "JUMARA-Android-Updater")
+                    }
+                    try {
+                        if (connection.responseCode !in 200..299) {
+                            throw IllegalStateException("A letöltés sikertelen (HTTP ${connection.responseCode}).")
+                        }
+                        val folder = File(context.cacheDir, "updates").apply { mkdirs() }
+                        val apk = File(folder, "jumara-${pending.versionName}.apk")
+                        connection.inputStream.use { input ->
+                            apk.outputStream().use { output -> input.copyTo(output) }
+                        }
+                        if (apk.length() < 1_000_000L) {
+                            apk.delete()
+                            throw IllegalStateException("A letöltött APK fájl hibás vagy hiányos.")
+                        }
+                        apk
+                    } finally {
+                        connection.disconnect()
+                    }
+                }
+                downloadedApk = file
+                message = "A letöltés kész. Az Android telepítő megnyitása…"
+                requestInstallPermissionOrInstall(file)
+            } catch (error: Exception) {
+                message = error.localizedMessage ?: "Az automatikus letöltés nem sikerült."
+            } finally {
+                downloading = false
+            }
+        }
+    }
+
     if (available != null) {
         AlertDialog(
             onDismissRequest = {
