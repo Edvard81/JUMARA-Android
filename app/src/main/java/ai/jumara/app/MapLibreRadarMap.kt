@@ -58,30 +58,50 @@ internal fun MapLibreRadarMap(
     var nativeMap by remember { mutableStateOf<MapLibreMap?>(null) }
     var styleReady by remember { mutableStateOf(false) }
 
-    AndroidView(
-        modifier = modifier,
-        factory = { context ->
-            MapLibre.getInstance(context.applicationContext)
-            MapView(context).apply {
-                onCreate(null)
-                mapView = this
-                getMapAsync { map ->
-                    map.uiSettings.isZoomGesturesEnabled = true
-                    map.uiSettings.isScrollGesturesEnabled = true
-                    map.uiSettings.isRotateGesturesEnabled = false
-                    map.uiSettings.isTiltGesturesEnabled = false
-                    map.setStyle(Style.Builder().fromUri(RADAR_MAP_STYLE)) {
-                        nativeMap = map
-                        map.cameraPosition = CameraPosition.Builder()
-                            .target(LatLng(45.65, 19.95))
-                            .zoom(7.8)
-                            .build()
-                        styleReady = true
+    Box(modifier = modifier) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { context ->
+                MapLibre.getInstance(context.applicationContext)
+                MapView(context).apply {
+                    onCreate(null)
+                    mapView = this
+                    getMapAsync { map ->
+                        map.uiSettings.isZoomGesturesEnabled = true
+                        map.uiSettings.isScrollGesturesEnabled = true
+                        map.uiSettings.isRotateGesturesEnabled = false
+                        map.uiSettings.isTiltGesturesEnabled = false
+                        map.setStyle(Style.Builder().fromUri(RADAR_MAP_STYLE)) {
+                            nativeMap = map
+                            map.cameraPosition = CameraPosition.Builder()
+                                .target(LatLng(45.65, 19.95))
+                                .zoom(7.8)
+                                .build()
+                            styleReady = true
+                        }
                     }
                 }
             }
+        )
+        Column(
+            modifier = Modifier.align(Alignment.TopEnd)
+                .padding(9.dp)
+                .background(Color.White.copy(alpha = 0.94f), RoundedCornerShape(10.dp)),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            TextButton(
+                onClick = { nativeMap?.animateCamera(CameraUpdateFactory.zoomIn()) },
+                modifier = Modifier.size(width = 46.dp, height = 43.dp),
+                contentPadding = PaddingValues(0.dp)
+            ) { Text("+", color = Color(0xFF173D2F), fontSize = 21.sp) }
+            TextButton(
+                onClick = { nativeMap?.animateCamera(CameraUpdateFactory.zoomOut()) },
+                modifier = Modifier.size(width = 46.dp, height = 43.dp),
+                contentPadding = PaddingValues(0.dp)
+            ) { Text("−", color = Color(0xFF173D2F), fontSize = 21.sp) }
         }
-    )
+    }
 
     DisposableEffect(lifecycleOwner, mapView) {
         val view = mapView
@@ -122,10 +142,10 @@ internal fun MapLibreRadarMap(
         if (!styleReady) return@LaunchedEffect
         val style = map.style ?: return@LaunchedEffect
         val quad = LatLngQuad(
-            LatLng(currentFrame.north, currentFrame.west),
-            LatLng(currentFrame.north, currentFrame.east),
-            LatLng(currentFrame.south, currentFrame.east),
-            LatLng(currentFrame.south, currentFrame.west)
+            LatLng(currentFrame.topLeftLatitude, currentFrame.topLeftLongitude),
+            LatLng(currentFrame.topRightLatitude, currentFrame.topRightLongitude),
+            LatLng(currentFrame.bottomRightLatitude, currentFrame.bottomRightLongitude),
+            LatLng(currentFrame.bottomLeftLatitude, currentFrame.bottomLeftLongitude)
         )
         val source = style.getSource(RADAR_IMAGE_SOURCE) as? ImageSource
         if (source == null) {
@@ -134,28 +154,6 @@ internal fun MapLibreRadarMap(
         } else {
             source.setCoordinates(quad)
             source.setImage(currentFrame.bitmap)
-        }
-    }
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        // AndroidView fills the available radar viewport.
-        Column(
-            modifier = Modifier.align(Alignment.TopEnd)
-                .padding(9.dp)
-                .background(Color.White.copy(alpha = 0.94f), RoundedCornerShape(10.dp)),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            TextButton(
-                onClick = { nativeMap?.animateCamera(CameraUpdateFactory.zoomIn()) },
-                modifier = Modifier.size(width = 46.dp, height = 43.dp),
-                contentPadding = PaddingValues(0.dp)
-            ) { Text("+", color = Color(0xFF173D2F), fontSize = 21.sp) }
-            TextButton(
-                onClick = { nativeMap?.animateCamera(CameraUpdateFactory.zoomOut()) },
-                modifier = Modifier.size(width = 46.dp, height = 43.dp),
-                contentPadding = PaddingValues(0.dp)
-            ) { Text("−", color = Color(0xFF173D2F), fontSize = 21.sp) }
         }
     }
 }
