@@ -55,7 +55,7 @@ import kotlin.math.ln
 import kotlin.math.sinh
 import kotlin.math.min
 
-private data class NativeRadarFrame(
+internal data class NativeRadarFrame(
     val time: String,
     val bitmap: Bitmap,
     val markerX: Float,
