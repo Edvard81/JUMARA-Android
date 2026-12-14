@@ -63,7 +63,15 @@ private data class NativeRadarFrame(
     val west: Double,
     val east: Double,
     val north: Double,
-    val south: Double
+    val south: Double,
+    val topLeftLatitude: Double,
+    val topLeftLongitude: Double,
+    val topRightLatitude: Double,
+    val topRightLongitude: Double,
+    val bottomRightLatitude: Double,
+    val bottomRightLongitude: Double,
+    val bottomLeftLatitude: Double,
+    val bottomLeftLongitude: Double
 )
 
 @Composable
@@ -461,7 +469,13 @@ private object NativeOperaRadarRepository {
             val south = geoCorners.minOf { it.y }; val north = geoCorners.maxOf { it.y }
             val bitmap = Bitmap.createBitmap(pixels, outWidth, outHeight, Bitmap.Config.ARGB_8888)
             val time = timeFromUrl(href)
-            return NativeRadarFrame(time, bitmap, markerX, markerY, west, east, north, south)
+            return NativeRadarFrame(
+                time, bitmap, markerX, markerY, west, east, north, south,
+                geoCorners[0].y, geoCorners[0].x,
+                geoCorners[1].y, geoCorners[1].x,
+                geoCorners[2].y, geoCorners[2].x,
+                geoCorners[3].y, geoCorners[3].x
+            )
         }
     }
 
