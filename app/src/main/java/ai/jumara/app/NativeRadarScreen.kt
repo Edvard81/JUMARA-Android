@@ -88,7 +88,7 @@ internal fun RadarScreen(latitude: Double, longitude: Double) {
                 selected = result.lastIndex
                 lastUpdated = DateTimeFormatter.ofPattern("HH:mm:ss")
                     .withZone(ZoneId.systemDefault()).format(Instant.now())
-                message = "OPERA DBZH · ${result.size} valódi radar-képkocka · frissítve: $lastUpdated"
+                message = "OPERA RATE · ${result.size} csapadék-képkocka · frissítve: $lastUpdated"
             } else {
                 message = "Az OPERA most nem adott megjeleníthető radaradatot."
             }
@@ -122,24 +122,24 @@ internal fun RadarScreen(latitude: Double, longitude: Double) {
             modifier = Modifier.fillMaxWidth().padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text("OPERA CIRRUS · 5 perces radar", color = Color(0xFF173D2F), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text("OPERA NIMBUS · csapadékradar", color = Color(0xFF173D2F), fontWeight = FontWeight.Bold, fontSize = 15.sp)
             Text(
-                "A radar-visszaverődés helyi térképi megjelenítése.",
+                "A csapadékintenzitás helyi térképi megjelenítése.",
                 color = Color(0xFF78847A), fontSize = 11.sp
             )
 
-            RadarMapView(latitude, longitude, frames.getOrNull(selected), Modifier.fillMaxWidth().height(340.dp))
+            RadarMapView(latitude, longitude, frames.getOrNull(selected), Modifier.fillMaxWidth().height(480.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Radar-visszaverődés (dBZ)", color = Color(0xFF173D2F), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("Csapadékintenzitás (mm/óra)", color = Color(0xFF173D2F), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
-                LegendChip(Color(0xFF64BEFF), "5–15")
-                LegendChip(Color(0xFF37BE78), "15–25")
-                LegendChip(Color(0xFFF5DC41), "25–35")
-                LegendChip(Color(0xFFF5912D), "35–45")
-                LegendChip(Color(0xFFE14137), "45–55")
-                LegendChip(Color(0xFF9B41BE), ">55")
+                LegendChip(Color(0xFF64BEFF), "0,1–0,5")
+                LegendChip(Color(0xFF37BE78), "0,5–1")
+                LegendChip(Color(0xFFF5DC41), "1–2")
+                LegendChip(Color(0xFFF5912D), "2–5")
+                LegendChip(Color(0xFFE14137), "5–10")
+                LegendChip(Color(0xFF9B41BE), ">10")
             }
-            Text("dBZ · kék: gyenge visszhang, zöld: mérsékelt, sárga–piros–lila: egyre erősebb visszhang", color = Color(0xFF78847A), fontSize = 9.sp)
+            Text("mm/óra · kék: gyenge, zöld: mérsékelt, sárga–piros–lila: erős csapadék", color = Color(0xFF78847A), fontSize = 9.sp)
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(frames.getOrNull(selected)?.time ?: "Nincs képkocka", color = Color(0xFF173D2F), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
@@ -169,7 +169,7 @@ internal fun RadarScreen(latitude: Double, longitude: Double) {
                 Text(message, modifier = Modifier.weight(1f).padding(start = 7.dp), color = Color(0xFF78847A), fontSize = 10.sp)
             }
             Text(
-                "Adatforrás: EUMETNET OPERA CIRRUS / MeteoGate · CC BY 4.0. A dBZ visszaverődést mutat, nem közvetlen mm/óra csapadékmérést.",
+                "Adatforrás: EUMETNET OPERA NIMBUS RATE / MeteoGate · CC BY 4.0. A színek a becsült csapadékintenzitást mutatják mm/órában.",
                 color = Color(0xFF78847A), fontSize = 9.sp
             )
         }
@@ -217,9 +217,9 @@ private fun mercatorLatitude(y:Double,z:Int):Double {
 @Composable private fun RadarMapView(latitude:Double,longitude:Double,frame:NativeRadarFrame?,modifier:Modifier=Modifier) {
     val context=androidx.compose.ui.platform.LocalContext.current
     // Vojvodina is the default radar viewport; users can pan and zoom freely.
-    var zoom by remember { mutableIntStateOf(7) }
-    var centerLat by remember { mutableDoubleStateOf(45.35) }
-    var centerLon by remember { mutableDoubleStateOf(20.25) }
+    var zoom by remember { mutableIntStateOf(8) }
+    var centerLat by remember { mutableDoubleStateOf(45.50) }
+    var centerLon by remember { mutableDoubleStateOf(20.20) }
     var canvasSize by remember{mutableStateOf(IntSize.Zero)}
     var tiles by remember{mutableStateOf<Map<String,Bitmap>>(emptyMap())}
     val specs=remember(zoom,centerLat,centerLon,canvasSize) {
@@ -233,7 +233,7 @@ private fun mercatorLatitude(y:Double,z:Int):Double {
     LaunchedEffect(specs) {
         if(specs.isNotEmpty()) tiles=specs.mapNotNull{t->OSMTileCache.load(context,t)?.let{t.key to it}}.toMap()
     }
-    Box(modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xFFE8F0E9)).pointerInput(zoom,canvasSize) {
+    Box(modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xFFE8F0E9)).pointerInput(Unit) {
         detectTransformGestures { _,pan,scale,_ ->
             val p=mercatorPoint(centerLat,centerLon,zoom);val nx=p.x-pan.x
             val ny=(p.y-pan.y).coerceIn(0.0,256.0*(1 shl zoom));val world=256.0*(1 shl zoom)
@@ -275,7 +275,7 @@ private object NativeOperaRadarRepository {
             val now = Instant.now().minusSeconds(5 * 60L)
             val start = now.minusSeconds(2 * 60 * 60L)
             val query = "datetime=${enc(utc.format(start) + "/" + utc.format(now))}" +
-                "&f=CoverageJSON&standard_name=DBZH&method=comp&format=ODIM"
+                "&f=CoverageJSON&standard_name=RATE&method=comp&format=ODIM"
             val metadata = requestJson("$BASE/collections/observations/locations/$OPERA_ID?$query")
             val links = metadata.optJSONArray("links") ?: throw IllegalStateException("Az OPERA nem adott fájllistát")
             val files = (0 until links.length()).mapNotNull { index ->
@@ -370,10 +370,10 @@ private object NativeOperaRadarRepository {
             val center = project(longitude, latitude)
             // Regional crop with a modest safety margin around all of Vojvodina.
             // Keep this bounded: the pan-European OPERA matrix cannot be decoded whole on Android.
-            val regionWest = 18.50
-            val regionEast = 22.00
-            val regionSouth = 44.40
-            val regionNorth = 46.45
+            val regionWest = 18.75
+            val regionEast = 21.70
+            val regionSouth = 44.75
+            val regionNorth = 46.25
             val corners = listOf(
                 project(regionWest, regionSouth),
                 project(regionEast, regionSouth),
@@ -415,8 +415,8 @@ private object NativeOperaRadarRepository {
                 val localRow = java.lang.reflect.Array.get(loadedBlock, sourceY - loadedBlockStart)
                 for (x in 0 until outWidth) {
                     val sourceX = left + (x * cropWidth / outWidth)
-                    val value = numericValue(localRow, sourceX - left) * gain + offset
-                    pixels[y * outWidth + x] = reflectivityColor(value, noData, undetect)
+                    val rawValue = numericValue(localRow, sourceX - left)
+                    pixels[y * outWidth + x] = rainRateColor(rawValue, gain, offset, noData, undetect)
                 }
             }
             val markerX = (((center.x - upperLeft.x) / xScale - left) / cropWidth).toFloat().coerceIn(0f, 1f)
@@ -478,16 +478,18 @@ private object NativeOperaRadarRepository {
 
     private fun enc(value: String): String = java.net.URLEncoder.encode(value, "UTF-8")
 
-    private fun reflectivityColor(value: Double, noData: Double, undetect: Double): Int {
-        if (!value.isFinite() || value == noData || value == undetect || value < 5.0) {
-            return AndroidColor.TRANSPARENT
-        }
+    private fun rainRateColor(rawValue: Double, gain: Double, offset: Double, noData: Double, undetect: Double): Int {
+        // ODIM nodata/undetect markers belong to the raw raster domain.
+        // Compare them before applying gain/offset.
+        if (!rawValue.isFinite() || rawValue == noData || rawValue == undetect) return AndroidColor.TRANSPARENT
+        val mmPerHour = rawValue * gain + offset
+        if (!mmPerHour.isFinite() || mmPerHour < 0.1) return AndroidColor.TRANSPARENT
         return when {
-            value < 15.0 -> AndroidColor.argb(150, 100, 190, 255)
-            value < 25.0 -> AndroidColor.argb(175, 55, 190, 120)
-            value < 35.0 -> AndroidColor.argb(190, 245, 220, 65)
-            value < 45.0 -> AndroidColor.argb(205, 245, 145, 45)
-            value < 55.0 -> AndroidColor.argb(220, 225, 65, 55)
+            mmPerHour < 0.5 -> AndroidColor.argb(155, 100, 190, 255)
+            mmPerHour < 1.0 -> AndroidColor.argb(175, 55, 190, 120)
+            mmPerHour < 2.0 -> AndroidColor.argb(190, 245, 220, 65)
+            mmPerHour < 5.0 -> AndroidColor.argb(205, 245, 145, 45)
+            mmPerHour < 10.0 -> AndroidColor.argb(220, 225, 65, 55)
             else -> AndroidColor.argb(230, 155, 65, 190)
         }
     }
