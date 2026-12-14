@@ -87,7 +87,7 @@ internal fun RadarScreen(latitude: Double, longitude: Double) {
                 selected = result.lastIndex
                 lastUpdated = DateTimeFormatter.ofPattern("HH:mm:ss")
                     .withZone(ZoneId.systemDefault()).format(Instant.now())
-                message = "OPERA RATE · ${result.size} valódi radar-képkocka · frissítve: $lastUpdated"
+                message = "OPERA DBZH · ${result.size} valódi radar-képkocka · frissítve: $lastUpdated"
             } else {
                 message = "Az OPERA most nem adott megjeleníthető radaradatot."
             }
@@ -129,16 +129,16 @@ internal fun RadarScreen(latitude: Double, longitude: Double) {
 
             RadarMapView(latitude, longitude, frames.getOrNull(selected), Modifier.fillMaxWidth().height(340.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Csapadékintenzitás", color = Color(0xFF173D2F), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("Radar-visszaverődés (dBZ)", color = Color(0xFF173D2F), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
-                LegendChip(Color(0xFF64BEFF), "0,05–0,5")
-                LegendChip(Color(0xFF37BE78), "0,5–2")
-                LegendChip(Color(0xFFF5DC41), "2–5")
-                LegendChip(Color(0xFFF5912D), "5–10")
-                LegendChip(Color(0xFFE14137), "10–20")
-                LegendChip(Color(0xFF9B41BE), ">20")
+                LegendChip(Color(0xFF64BEFF), "5–15")
+                LegendChip(Color(0xFF37BE78), "15–25")
+                LegendChip(Color(0xFFF5DC41), "25–35")
+                LegendChip(Color(0xFFF5912D), "35–45")
+                LegendChip(Color(0xFFE14137), "45–55")
+                LegendChip(Color(0xFF9B41BE), ">55")
             }
-            Text("mm/óra · kék: gyenge, zöld: mérsékelt, sárga–piros–lila: egyre erősebb csapadék", color = Color(0xFF78847A), fontSize = 9.sp)
+            Text("dBZ · kék: gyenge visszhang, zöld: mérsékelt, sárga–piros–lila: egyre erősebb visszhang", color = Color(0xFF78847A), fontSize = 9.sp)
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(frames.getOrNull(selected)?.time ?: "Nincs képkocka", color = Color(0xFF173D2F), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
@@ -168,7 +168,7 @@ internal fun RadarScreen(latitude: Double, longitude: Double) {
                 Text(message, modifier = Modifier.weight(1f).padding(start = 7.dp), color = Color(0xFF78847A), fontSize = 10.sp)
             }
             Text(
-                "Adatforrás: EUMETNET OPERA / MeteoGate · CC BY 4.0. A radar megfigyelés, nem előrejelzés.",
+                "Adatforrás: EUMETNET OPERA CIRRUS / MeteoGate · CC BY 4.0. A dBZ visszaverődést mutat, nem közvetlen mm/óra csapadékmérést.",
                 color = Color(0xFF78847A), fontSize = 9.sp
             )
         }
@@ -273,7 +273,7 @@ private object NativeOperaRadarRepository {
             val now = Instant.now().minusSeconds(5 * 60L)
             val start = now.minusSeconds(2 * 60 * 60L)
             val query = "datetime=${enc(utc.format(start) + "/" + utc.format(now))}" +
-                "&f=CoverageJSON&standard_name=RATE&method=comp&format=ODIM"
+                "&f=CoverageJSON&standard_name=DBZH&method=comp&format=ODIM"
             val metadata = requestJson("$BASE/collections/observations/locations/$OPERA_ID?$query")
             val links = metadata.optJSONArray("links") ?: throw IllegalStateException("Az OPERA nem adott fájllistát")
             val files = (0 until links.length()).mapNotNull { index ->
@@ -395,7 +395,7 @@ private object NativeOperaRadarRepository {
                     val sourceX = left + (x * cropWidth / outWidth)
                     val index = sourceY * width + sourceX
                     val value = numericValue(raw, index) * gain + offset
-                    pixels[y * outWidth + x] = rainColor(value, noData, undetect)
+                    pixels[y * outWidth + x] = reflectivityColor(value, noData, undetect)
                 }
             }
             val markerX = (((center.x - upperLeft.x) / xScale - left) / cropWidth).toFloat().coerceIn(0f, 1f)
@@ -457,16 +457,16 @@ private object NativeOperaRadarRepository {
 
     private fun enc(value: String): String = java.net.URLEncoder.encode(value, "UTF-8")
 
-    private fun rainColor(value: Double, noData: Double, undetect: Double): Int {
-        if (!value.isFinite() || value == noData || value == undetect || value <= 0.05) {
+    private fun reflectivityColor(value: Double, noData: Double, undetect: Double): Int {
+        if (!value.isFinite() || value == noData || value == undetect || value < 5.0) {
             return AndroidColor.TRANSPARENT
         }
         return when {
-            value < 0.5 -> AndroidColor.argb(150, 100, 190, 255)
-            value < 2.0 -> AndroidColor.argb(175, 55, 190, 120)
-            value < 5.0 -> AndroidColor.argb(190, 245, 220, 65)
-            value < 10.0 -> AndroidColor.argb(205, 245, 145, 45)
-            value < 20.0 -> AndroidColor.argb(220, 225, 65, 55)
+            value < 15.0 -> AndroidColor.argb(150, 100, 190, 255)
+            value < 25.0 -> AndroidColor.argb(175, 55, 190, 120)
+            value < 35.0 -> AndroidColor.argb(190, 245, 220, 65)
+            value < 45.0 -> AndroidColor.argb(205, 245, 145, 45)
+            value < 55.0 -> AndroidColor.argb(220, 225, 65, 55)
             else -> AndroidColor.argb(230, 155, 65, 190)
         }
     }
