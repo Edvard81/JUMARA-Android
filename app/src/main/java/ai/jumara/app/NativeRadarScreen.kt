@@ -241,7 +241,6 @@ private fun mercatorLatitude(y:Double,z:Int):Double {
         if(specs.isNotEmpty()) tiles=specs.mapNotNull{t->OSMTileCache.load(context,t)?.let{t.key to it}}.toMap()
     }
     Box(modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xFFE8F0E9)).pointerInput(Unit) {
-        var accumulatedScale = 1f
         detectTransformGestures { _, pan, gestureScale, _ ->
             val p = mercatorPoint(centerLat, centerLon, zoom)
             val world = 256.0 * (1 shl zoom)
