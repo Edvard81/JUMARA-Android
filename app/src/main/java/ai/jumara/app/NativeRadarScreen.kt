@@ -216,9 +216,10 @@ private fun mercatorLatitude(y:Double,z:Int):Double {
 }
 @Composable private fun RadarMapView(latitude:Double,longitude:Double,frame:NativeRadarFrame?,modifier:Modifier=Modifier) {
     val context=androidx.compose.ui.platform.LocalContext.current
-    var zoom by remember(latitude,longitude){mutableIntStateOf(7)}
-    var centerLat by remember(latitude,longitude){mutableDoubleStateOf(latitude)}
-    var centerLon by remember(latitude,longitude){mutableDoubleStateOf(longitude)}
+    // Vojvodina is the default radar viewport; users can pan and zoom freely.
+    var zoom by remember { mutableIntStateOf(7) }
+    var centerLat by remember { mutableDoubleStateOf(45.35) }
+    var centerLon by remember { mutableDoubleStateOf(20.25) }
     var canvasSize by remember{mutableStateOf(IntSize.Zero)}
     var tiles by remember{mutableStateOf<Map<String,Bitmap>>(emptyMap())}
     val specs=remember(zoom,centerLat,centerLon,canvasSize) {
@@ -367,11 +368,17 @@ private object NativeOperaRadarRepository {
 
             val upperLeft = project(upperLeftLon, upperLeftLat)
             val center = project(longitude, latitude)
+            // Regional crop with a modest safety margin around all of Vojvodina.
+            // Keep this bounded: the pan-European OPERA matrix cannot be decoded whole on Android.
+            val regionWest = 18.50
+            val regionEast = 22.00
+            val regionSouth = 44.40
+            val regionNorth = 46.45
             val corners = listOf(
-                project(longitude - 4.0, latitude - 3.0),
-                project(longitude + 4.0, latitude - 3.0),
-                project(longitude + 4.0, latitude + 3.0),
-                project(longitude - 4.0, latitude + 3.0)
+                project(regionWest, regionSouth),
+                project(regionEast, regionSouth),
+                project(regionEast, regionNorth),
+                project(regionWest, regionNorth)
             )
             val minX = corners.minOf { it.x }
             val maxX = corners.maxOf { it.x }
