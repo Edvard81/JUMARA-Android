@@ -128,7 +128,7 @@ internal fun RadarScreen(latitude: Double, longitude: Double) {
                 color = Color(0xFF78847A), fontSize = 11.sp
             )
 
-            RadarMapView(latitude, longitude, frames.getOrNull(selected), Modifier.fillMaxWidth().height(500.dp))
+            MapLibreRadarMap(latitude, longitude, frames.getOrNull(selected), Modifier.fillMaxWidth().height(560.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Csapadékintenzitás (mm/óra)", color = Color(0xFF173D2F), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
