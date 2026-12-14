@@ -145,10 +145,31 @@ fun WeatherScreen(
         }
     }
 
+    val radarFullScreen = selectedTab == MeteoTab.RADAR && snapshot != null
     Column(
-        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).background(Color(0xFFF4F6EF)).padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = if (radarFullScreen) {
+            modifier.fillMaxSize().background(Color(0xFFF4F6EF)).padding(horizontal = 7.dp, vertical = 4.dp)
+        } else {
+            modifier.fillMaxSize().verticalScroll(rememberScrollState()).background(Color(0xFFF4F6EF)).padding(horizontal = 16.dp, vertical = 10.dp)
+        },
+        verticalArrangement = Arrangement.spacedBy(if (radarFullScreen) 4.dp else 12.dp)
     ) {
+        if (radarFullScreen) {
+            val radarData = snapshot!!
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                IconButton(onClick = { selectedTab = MeteoTab.OVERVIEW }) {
+                    Icon(Icons.Rounded.ArrowBack, contentDescription = "Vissza", tint = MeteoGreen)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("CSAPADÉKRADAR", color = MeteoGreen, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(selectedName, color = MeteoMuted, fontSize = 10.sp)
+                }
+                IconButton(onClick = { loadAt(latitude, longitude, selectedName) }) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Frissítés", tint = MeteoGreen)
+                }
+            }
+            RadarContent(radarData.latitude, radarData.longitude, Modifier.weight(1f))
+        } else {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, contentDescription = "Vissza", tint = MeteoGreen) }
             Column(Modifier.weight(1f)) {
@@ -241,6 +262,7 @@ fun WeatherScreen(
                 modifier = Modifier.clickable { uriHandler.openUri("https://open-meteo.com/") }
             )
             Text(" · A modelladat nem helyszíni szenzormérés.", color = MeteoMuted, fontSize = 9.sp)
+        }
         }
     }
 
@@ -368,8 +390,8 @@ private fun OverviewContent(data: WeatherSnapshot) {
 }
 
 @Composable
-private fun RadarContent(latitude: Double, longitude: Double) {
-    RadarScreen(latitude, longitude)
+private fun RadarContent(latitude: Double, longitude: Double, modifier: Modifier = Modifier) {
+    RadarScreen(latitude, longitude, modifier)
 }
 @Composable
 private fun HourlyContent(data: WeatherSnapshot) {
