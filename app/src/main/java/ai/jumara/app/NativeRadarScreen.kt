@@ -119,8 +119,8 @@ internal fun RadarScreen(latitude: Double, longitude: Double) {
         colors = CardDefaults.cardColors(containerColor = Color.White)
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text("OPERA NIMBUS · csapadékradar", color = Color(0xFF173D2F), fontWeight = FontWeight.Bold, fontSize = 15.sp)
             Text(
@@ -128,7 +128,7 @@ internal fun RadarScreen(latitude: Double, longitude: Double) {
                 color = Color(0xFF78847A), fontSize = 11.sp
             )
 
-            RadarMapView(latitude, longitude, frames.getOrNull(selected), Modifier.fillMaxWidth().height(480.dp))
+            RadarMapView(latitude, longitude, frames.getOrNull(selected), Modifier.fillMaxWidth().height(500.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Csapadékintenzitás (mm/óra)", color = Color(0xFF173D2F), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
@@ -217,9 +217,9 @@ private fun mercatorLatitude(y:Double,z:Int):Double {
 @Composable private fun RadarMapView(latitude:Double,longitude:Double,frame:NativeRadarFrame?,modifier:Modifier=Modifier) {
     val context=androidx.compose.ui.platform.LocalContext.current
     // Vojvodina is the default radar viewport; users can pan and zoom freely.
-    var zoom by remember { mutableIntStateOf(8) }
-    var centerLat by remember { mutableDoubleStateOf(45.50) }
-    var centerLon by remember { mutableDoubleStateOf(20.20) }
+    var zoom by remember { mutableIntStateOf(9) }
+    var centerLat by remember { mutableDoubleStateOf(45.65) }
+    var centerLon by remember { mutableDoubleStateOf(19.95) }
     var canvasSize by remember{mutableStateOf(IntSize.Zero)}
     var tiles by remember{mutableStateOf<Map<String,Bitmap>>(emptyMap())}
     val specs=remember(zoom,centerLat,centerLon,canvasSize) {
@@ -234,11 +234,25 @@ private fun mercatorLatitude(y:Double,z:Int):Double {
         if(specs.isNotEmpty()) tiles=specs.mapNotNull{t->OSMTileCache.load(context,t)?.let{t.key to it}}.toMap()
     }
     Box(modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xFFE8F0E9)).pointerInput(Unit) {
-        detectTransformGestures { _,pan,scale,_ ->
-            val p=mercatorPoint(centerLat,centerLon,zoom);val nx=p.x-pan.x
-            val ny=(p.y-pan.y).coerceIn(0.0,256.0*(1 shl zoom));val world=256.0*(1 shl zoom)
-            centerLon=(nx/world*360.0-180.0).coerceIn(-180.0,180.0);centerLat=mercatorLatitude(ny,zoom)
-            if(scale>1.12f)zoom=(zoom+1).coerceAtMost(11) else if(scale<0.89f)zoom=(zoom-1).coerceAtLeast(5)
+        var accumulatedScale = 1f
+        detectTransformGestures { _, pan, gestureScale, _ ->
+            val p = mercatorPoint(centerLat, centerLon, zoom)
+            val world = 256.0 * (1 shl zoom)
+            val nx = p.x - pan.x
+            val ny = (p.y - pan.y).coerceIn(0.0, world)
+            centerLon = (nx / world * 360.0 - 180.0).coerceIn(-180.0, 180.0)
+            centerLat = mercatorLatitude(ny, zoom)
+
+            // Compose reports incremental pinch factors; accumulate them until
+            // a complete zoom step is reached instead of testing each tiny event.
+            accumulatedScale *= gestureScale
+            if (accumulatedScale >= 1.22f && zoom < 11) {
+                zoom += 1
+                accumulatedScale = 1f
+            } else if (accumulatedScale <= 0.82f && zoom > 5) {
+                zoom -= 1
+                accumulatedScale = 1f
+            }
         }
     }) {
         Canvas(Modifier.fillMaxSize().onSizeChanged{canvasSize=it}) {
@@ -254,10 +268,24 @@ private fun mercatorLatitude(y:Double,z:Int):Double {
                 drawCircle(Color(0xFF173D2F),9.dp.toPx(),marker,style=Stroke(width=2.dp.toPx()));drawCircle(Color.White,3.dp.toPx(),marker)
             }
         }
-        Column(Modifier.align(Alignment.TopEnd).padding(8.dp).background(Color.White.copy(alpha=.92f),RoundedCornerShape(9.dp))) {
-            TextButton(onClick={zoom=(zoom+1).coerceAtMost(11)},contentPadding=PaddingValues(horizontal=10.dp,vertical=0.dp)){Text("+",fontSize=20.sp,color=Color(0xFF173D2F))}
-            Divider(color=Color(0xFFE1E8E2))
-            TextButton(onClick={zoom=(zoom-1).coerceAtLeast(5)},contentPadding=PaddingValues(horizontal=10.dp,vertical=0.dp)){Text("−",fontSize=20.sp,color=Color(0xFF173D2F))}
+        Column(
+            Modifier.align(Alignment.TopEnd)
+                .padding(8.dp)
+                .width(44.dp)
+                .background(Color.White.copy(alpha = .94f), RoundedCornerShape(9.dp)),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            TextButton(
+                onClick = { zoom = (zoom + 1).coerceAtMost(11) },
+                modifier = Modifier.size(width = 44.dp, height = 42.dp),
+                contentPadding = PaddingValues(0.dp)
+            ) { Text("+", fontSize = 20.sp, color = Color(0xFF173D2F)) }
+            Divider(color = Color(0xFFE1E8E2))
+            TextButton(
+                onClick = { zoom = (zoom - 1).coerceAtLeast(5) },
+                modifier = Modifier.size(width = 44.dp, height = 42.dp),
+                contentPadding = PaddingValues(0.dp)
+            ) { Text("−", fontSize = 20.sp, color = Color(0xFF173D2F)) }
         }
         Text("© OpenStreetMap közreműködők",Modifier.align(Alignment.BottomStart).padding(5.dp).background(Color.White.copy(alpha=.9f),RoundedCornerShape(4.dp)).padding(5.dp),color=Color(0xFF40534A),fontSize=8.sp)
         Text("Nagyítás: két ujjal · Mozgatás: húzás",Modifier.align(Alignment.BottomEnd).padding(5.dp).background(Color.White.copy(alpha=.9f),RoundedCornerShape(4.dp)).padding(5.dp),color=Color(0xFF40534A),fontSize=8.sp)
