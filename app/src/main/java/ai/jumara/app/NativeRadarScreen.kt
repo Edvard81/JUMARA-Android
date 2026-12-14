@@ -18,6 +18,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -58,6 +59,7 @@ import kotlin.math.min
 private data class NativeRadarFrame(
     val time: String,
     val bitmap: Bitmap,
+    val coloredPixels: Int,
     val markerX: Float,
     val markerY: Float,
     val west: Double,
@@ -88,7 +90,8 @@ internal fun RadarScreen(latitude: Double, longitude: Double) {
                 selected = result.lastIndex
                 lastUpdated = DateTimeFormatter.ofPattern("HH:mm:ss")
                     .withZone(ZoneId.systemDefault()).format(Instant.now())
-                message = "OPERA RATE · ${result.size} csapadék-képkocka · frissítve: $lastUpdated"
+                val colored = result.sumOf { it.coloredPixels }
+                message = "OPERA RATE · ${result.size} képkocka · ${colored} színes képpont · frissítve: $lastUpdated"
             } else {
                 message = "Az OPERA most nem adott megjeleníthető radaradatot."
             }
@@ -144,7 +147,10 @@ internal fun RadarScreen(latitude: Double, longitude: Double) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(frames.getOrNull(selected)?.time ?: "Nincs képkocka", color = Color(0xFF173D2F), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { playing = !playing }, enabled = frames.size > 1) {
+                    IconButton(onClick = {
+                        if (!playing && selected == frames.lastIndex) selected = 0
+                        playing = !playing
+                    }, enabled = frames.size > 1) {
                         Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = if (playing) "Szünet" else "Lejátszás")
                     }
                     IconButton(onClick = { playing = false; selected = frames.lastIndex.coerceAtLeast(0) }, enabled = frames.isNotEmpty()) {
@@ -218,6 +224,7 @@ private fun mercatorLatitude(y:Double,z:Int):Double {
     val context=androidx.compose.ui.platform.LocalContext.current
     // Vojvodina is the default radar viewport; users can pan and zoom freely.
     var zoom by remember { mutableIntStateOf(9) }
+    var visualScale by remember { mutableFloatStateOf(1f) }
     var centerLat by remember { mutableDoubleStateOf(45.65) }
     var centerLon by remember { mutableDoubleStateOf(19.95) }
     var canvasSize by remember{mutableStateOf(IntSize.Zero)}
@@ -238,24 +245,31 @@ private fun mercatorLatitude(y:Double,z:Int):Double {
         detectTransformGestures { _, pan, gestureScale, _ ->
             val p = mercatorPoint(centerLat, centerLon, zoom)
             val world = 256.0 * (1 shl zoom)
-            val nx = p.x - pan.x
-            val ny = (p.y - pan.y).coerceIn(0.0, world)
+            val panX = pan.x / visualScale
+            val panY = pan.y / visualScale
+            val nx = p.x - panX
+            val ny = (p.y - panY).coerceIn(0.0, world)
             centerLon = (nx / world * 360.0 - 180.0).coerceIn(-180.0, 180.0)
             centerLat = mercatorLatitude(ny, zoom)
 
-            // Compose reports incremental pinch factors; accumulate them until
-            // a complete zoom step is reached instead of testing each tiny event.
-            accumulatedScale *= gestureScale
-            if (accumulatedScale >= 1.22f && zoom < 11) {
+            // Keep the pinch continuous between integer tile zoom levels.
+            // A full 2x visual scale advances one tile level without a jump;
+            // a 0.5x scale moves one level out.
+            var nextScale = visualScale * gestureScale
+            if (nextScale >= 2f && zoom < 11) {
                 zoom += 1
-                accumulatedScale = 1f
-            } else if (accumulatedScale <= 0.82f && zoom > 5) {
+                nextScale /= 2f
+            } else if (nextScale <= 0.5f && zoom > 5) {
                 zoom -= 1
-                accumulatedScale = 1f
+                nextScale *= 2f
             }
+            visualScale = nextScale.coerceIn(0.5f, 2f)
         }
     }) {
-        Canvas(Modifier.fillMaxSize().onSizeChanged{canvasSize=it}) {
+        Canvas(Modifier.fillMaxSize().graphicsLayer {
+            scaleX = visualScale
+            scaleY = visualScale
+        }.onSizeChanged{canvasSize=it}) {
             val c=mercatorPoint(centerLat,centerLon,zoom);val ox=c.x-size.width/2.0;val oy=c.y-size.height/2.0
             drawRect(Color(0xFFE8F0E9))
             specs.forEach{t->tiles[t.key]?.let{bmp->drawImage(bmp.asImageBitmap(),dstOffset=IntOffset((t.drawX*256.0-ox).toInt(),(t.y*256.0-oy).toInt()),dstSize=IntSize(256,256))}}
@@ -276,13 +290,13 @@ private fun mercatorLatitude(y:Double,z:Int):Double {
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             TextButton(
-                onClick = { zoom = (zoom + 1).coerceAtMost(11) },
+                onClick = { zoom = (zoom + 1).coerceAtMost(11); visualScale = 1f },
                 modifier = Modifier.size(width = 44.dp, height = 42.dp),
                 contentPadding = PaddingValues(0.dp)
             ) { Text("+", fontSize = 20.sp, color = Color(0xFF173D2F)) }
             Divider(color = Color(0xFFE1E8E2))
             TextButton(
-                onClick = { zoom = (zoom - 1).coerceAtLeast(5) },
+                onClick = { zoom = (zoom - 1).coerceAtLeast(5); visualScale = 1f },
                 modifier = Modifier.size(width = 44.dp, height = 42.dp),
                 contentPadding = PaddingValues(0.dp)
             ) { Text("−", fontSize = 20.sp, color = Color(0xFF173D2F)) }
@@ -459,9 +473,13 @@ private object NativeOperaRadarRepository {
             val geoCorners = projectedCorners.map { inverse.transform(it, ProjCoordinate()) }
             val west = geoCorners.minOf { it.x }; val east = geoCorners.maxOf { it.x }
             val south = geoCorners.minOf { it.y }; val north = geoCorners.maxOf { it.y }
+            val coloredPixels = pixels.count { AndroidColor.alpha(it) > 0 }
+            if (coloredPixels == 0) {
+                throw IllegalStateException("Az OPERA fájl letöltődött, de a helyi kivágásban nincs látható csapadékpixel.")
+            }
             val bitmap = Bitmap.createBitmap(pixels, outWidth, outHeight, Bitmap.Config.ARGB_8888)
             val time = timeFromUrl(href)
-            return NativeRadarFrame(time, bitmap, markerX, markerY, west, east, north, south)
+            return NativeRadarFrame(time, bitmap, coloredPixels, markerX, markerY, west, east, north, south)
         }
     }
 
