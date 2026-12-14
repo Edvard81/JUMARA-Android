@@ -2,8 +2,10 @@ package ai.jumara.app
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -14,12 +16,16 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.sp
 import io.jhdf.HdfFile
 import io.jhdf.api.Group
@@ -37,17 +43,26 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
+import java.util.concurrent.ConcurrentHashMap
 import java.time.format.DateTimeFormatter
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
+import kotlin.math.PI
+import kotlin.math.atan
+import kotlin.math.ln
+import kotlin.math.sinh
 import kotlin.math.min
 
 private data class NativeRadarFrame(
     val time: String,
     val bitmap: Bitmap,
     val markerX: Float,
-    val markerY: Float
+    val markerY: Float,
+    val west: Double,
+    val east: Double,
+    val north: Double,
+    val south: Double
 )
 
 @Composable
@@ -112,36 +127,18 @@ internal fun RadarScreen(latitude: Double, longitude: Double) {
                 color = Color(0xFF78847A), fontSize = 11.sp
             )
 
-            Box(
-                modifier = Modifier.fillMaxWidth().height(330.dp)
-                    .background(Color(0xFFEAF2F4), RoundedCornerShape(14.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                val frame = frames.getOrNull(selected)
-                if (frame != null) {
-                    Canvas(Modifier.fillMaxSize()) {
-                        drawImage(
-                            image = frame.bitmap.asImageBitmap(),
-                            dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt())
-                        )
-                        val center = androidx.compose.ui.geometry.Offset(
-                            size.width * frame.markerX,
-                            size.height * frame.markerY
-                        )
-                        drawCircle(Color(0xFF173D2F), radius = 8.dp.toPx(), center = center, style = Stroke(width = 2.dp.toPx()))
-                        drawCircle(Color.White, radius = 3.dp.toPx(), center = center)
-                    }
-                } else {
-                    if (loading) CircularProgressIndicator(color = Color(0xFF173D2F))
-                    else Text("A radarkép itt jelenik meg, amint érkezik érvényes adat.", color = Color(0xFF78847A), fontSize = 12.sp)
-                }
-                Text(
-                    "OPERA · RATE mm/h",
-                    modifier = Modifier.align(Alignment.TopStart).padding(9.dp)
-                        .background(Color.White.copy(alpha = 0.9f), RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 4.dp),
-                    color = Color(0xFF173D2F), fontSize = 9.sp, fontWeight = FontWeight.Bold
-                )
+            RadarMapView(latitude, longitude, frames.getOrNull(selected), Modifier.fillMaxWidth().height(340.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Csapadékintenzitás", color = Color(0xFF173D2F), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                LegendChip(Color(0xFF64BEFF), "0,05–0,5")
+                LegendChip(Color(0xFF37BE78), "0,5–2")
+                LegendChip(Color(0xFFF5DC41), "2–5")
+                LegendChip(Color(0xFFF5912D), "5–10")
+                LegendChip(Color(0xFFE14137), "10–20")
+                LegendChip(Color(0xFF9B41BE), ">20")
             }
+            Text("mm/óra · kék: gyenge, zöld: mérsékelt, sárga–piros–lila: egyre erősebb csapadék", color = Color(0xFF78847A), fontSize = 9.sp)
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(frames.getOrNull(selected)?.time ?: "Nincs képkocka", color = Color(0xFF173D2F), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
@@ -178,6 +175,93 @@ internal fun RadarScreen(latitude: Double, longitude: Double) {
     }
 }
 
+
+private data class OSMTile(val z:Int,val x:Int,val y:Int,val drawX:Int) { val key get()="$z/$x/$y" }
+private object OSMTileCache {
+    private val memory=ConcurrentHashMap<String,Bitmap>()
+    suspend fun load(context:Context,tile:OSMTile):Bitmap?=withContext(Dispatchers.IO) {
+        memory[tile.key]?.let{return@withContext it}
+        val dir=File(context.cacheDir,"jumara-osm-tiles").apply{mkdirs()}
+        val file=File(dir,tile.key.replace('/','_')+".png")
+        try {
+            val bitmap=if(file.isFile&&file.length()>0) BitmapFactory.decodeFile(file.absolutePath) else {
+                val c=(URL("https://tile.openstreetmap.org/${tile.z}/${tile.x}/${tile.y}.png").openConnection() as HttpURLConnection).apply {
+                    connectTimeout=10000;readTimeout=15000;setRequestProperty("User-Agent","JUMARA.ai/0.2.0 Android radar")
+                }
+                try {
+                    if(c.responseCode !in 200..299)return@withContext null
+                    val b=c.inputStream.use{BitmapFactory.decodeStream(it)}
+                    if(b!=null)file.outputStream().use{b.compress(Bitmap.CompressFormat.PNG,100,it)}
+                    b
+                } finally { c.disconnect() }
+            }
+            if(bitmap!=null)memory[tile.key]=bitmap
+            bitmap
+        } catch(_:Exception){null}
+    }
+}
+private data class MercatorPoint(val x:Double,val y:Double)
+private fun mercatorPoint(lat:Double,lon:Double,z:Int):MercatorPoint {
+    val world=256.0*(1 shl z);val r=lat.coerceIn(-85.0511,85.0511)*PI/180.0
+    return MercatorPoint((lon+180.0)/360.0*world,(1.0-ln(kotlin.math.tan(r)+1.0/kotlin.math.cos(r))/PI)/2.0*world)
+}
+private fun mercatorLatitude(y:Double,z:Int):Double {
+    val n=PI-2.0*PI*y/(256.0*(1 shl z));return (atan(sinh(n))*180.0/PI).coerceIn(-85.0511,85.0511)
+}
+@Composable private fun LegendChip(color:Color,label:String) {
+    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(2.dp)) {
+        Box(Modifier.size(7.dp).background(color,RoundedCornerShape(2.dp)));Text(label,color=Color(0xFF526158),fontSize=8.sp)
+    }
+}
+@Composable private fun RadarMapView(latitude:Double,longitude:Double,frame:NativeRadarFrame?,modifier:Modifier=Modifier) {
+    val context=androidx.compose.ui.platform.LocalContext.current
+    var zoom by remember(latitude,longitude){mutableIntStateOf(7)}
+    var centerLat by remember(latitude,longitude){mutableDoubleStateOf(latitude)}
+    var centerLon by remember(latitude,longitude){mutableDoubleStateOf(longitude)}
+    var canvasSize by remember{mutableStateOf(IntSize.Zero)}
+    var tiles by remember{mutableStateOf<Map<String,Bitmap>>(emptyMap())}
+    val specs=remember(zoom,centerLat,centerLon,canvasSize) {
+        if(canvasSize.width<=0||canvasSize.height<=0) emptyList() else {
+            val c=mercatorPoint(centerLat,centerLon,zoom);val left=c.x-canvasSize.width/2.0;val top=c.y-canvasSize.height/2.0
+            val x0=floor(left/256.0).toInt();val x1=floor((left+canvasSize.width)/256.0).toInt()
+            val y0=floor(top/256.0).toInt();val y1=floor((top+canvasSize.height)/256.0).toInt();val count=1 shl zoom
+            buildList { for(rx in x0..x1) for(ty in y0..y1) if(ty in 0 until count) add(OSMTile(zoom,((rx%count)+count)%count,ty,rx)) }
+        }
+    }
+    LaunchedEffect(specs) {
+        if(specs.isNotEmpty()) tiles=specs.mapNotNull{t->OSMTileCache.load(context,t)?.let{t.key to it}}.toMap()
+    }
+    Box(modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xFFE8F0E9)).pointerInput(zoom,canvasSize) {
+        detectTransformGestures { _,pan,scale,_ ->
+            val p=mercatorPoint(centerLat,centerLon,zoom);val nx=p.x-pan.x
+            val ny=(p.y-pan.y).coerceIn(0.0,256.0*(1 shl zoom));val world=256.0*(1 shl zoom)
+            centerLon=(nx/world*360.0-180.0).coerceIn(-180.0,180.0);centerLat=mercatorLatitude(ny,zoom)
+            if(scale>1.12f)zoom=(zoom+1).coerceAtMost(11) else if(scale<0.89f)zoom=(zoom-1).coerceAtLeast(5)
+        }
+    }) {
+        Canvas(Modifier.fillMaxSize().onSizeChanged{canvasSize=it}) {
+            val c=mercatorPoint(centerLat,centerLon,zoom);val ox=c.x-size.width/2.0;val oy=c.y-size.height/2.0
+            drawRect(Color(0xFFE8F0E9))
+            specs.forEach{t->tiles[t.key]?.let{bmp->drawImage(bmp.asImageBitmap(),dstOffset=IntOffset((t.drawX*256.0-ox).toInt(),(t.y*256.0-oy).toInt()),dstSize=IntSize(256,256))}}
+            if(frame!=null) {
+                val l=mercatorPoint(centerLat,frame.west,zoom).x-ox;val r=mercatorPoint(centerLat,frame.east,zoom).x-ox
+                val top=mercatorPoint(frame.north,centerLon,zoom).y-oy;val bottom=mercatorPoint(frame.south,centerLon,zoom).y-oy
+                val w=(r-l).toInt().coerceAtLeast(1);val h=(bottom-top).toInt().coerceAtLeast(1)
+                drawImage(frame.bitmap.asImageBitmap(),dstOffset=IntOffset(l.toInt(),top.toInt()),dstSize=IntSize(w,h))
+                val marker=androidx.compose.ui.geometry.Offset((l+w*frame.markerX).toFloat(),(top+h*frame.markerY).toFloat())
+                drawCircle(Color(0xFF173D2F),9.dp.toPx(),marker,style=Stroke(width=2.dp.toPx()));drawCircle(Color.White,3.dp.toPx(),marker)
+            }
+        }
+        Column(Modifier.align(Alignment.TopEnd).padding(8.dp).background(Color.White.copy(alpha=.92f),RoundedCornerShape(9.dp))) {
+            TextButton(onClick={zoom=(zoom+1).coerceAtMost(11)},contentPadding=PaddingValues(horizontal=10.dp,vertical=0.dp)){Text("+",fontSize=20.sp,color=Color(0xFF173D2F))}
+            Divider(color=Color(0xFFE1E8E2))
+            TextButton(onClick={zoom=(zoom-1).coerceAtLeast(5)},contentPadding=PaddingValues(horizontal=10.dp,vertical=0.dp)){Text("−",fontSize=20.sp,color=Color(0xFF173D2F))}
+        }
+        Text("© OpenStreetMap közreműködők",Modifier.align(Alignment.BottomStart).padding(5.dp).background(Color.White.copy(alpha=.9f),RoundedCornerShape(4.dp)).padding(5.dp),color=Color(0xFF40534A),fontSize=8.sp)
+        Text("Nagyítás: két ujjal · Mozgatás: húzás",Modifier.align(Alignment.BottomEnd).padding(5.dp).background(Color.White.copy(alpha=.9f),RoundedCornerShape(4.dp)).padding(5.dp),color=Color(0xFF40534A),fontSize=8.sp)
+    }
+}
+
 private object NativeOperaRadarRepository {
     private const val BASE = "https://api.meteogate.eu/eu-eumetnet-weather-radar"
     private const val OPERA_ID = "0-20010-0-OPERA"
@@ -196,7 +280,7 @@ private object NativeOperaRadarRepository {
                 links.optJSONObject(index)?.takeIf {
                     it.optString("rel") == "items" && it.optString("type") == "application/x-odim"
                 }?.optString("href")?.takeIf { it.startsWith("https://") }
-            }.takeLast(6)
+            }.sortedBy { href -> Regex("@(\\d{8}T\\d{4})@").find(href)?.groupValues?.get(1).orEmpty() }.takeLast(24)
             if (files.isEmpty()) throw IllegalStateException("Nem érkezett OPERA HDF5 fájl")
             files.map { href ->
                 val file = downloadHdf5(context, href)
@@ -316,9 +400,19 @@ private object NativeOperaRadarRepository {
             }
             val markerX = (((center.x - upperLeft.x) / xScale - left) / cropWidth).toFloat().coerceIn(0f, 1f)
             val markerY = (((upperLeft.y - center.y) / yScale - top) / cropHeight).toFloat().coerceIn(0f, 1f)
+            val inverse = CoordinateTransformFactory().createTransform(projected, geographic)
+            val projectedCorners = listOf(
+                ProjCoordinate(upperLeft.x + left * xScale, upperLeft.y - top * yScale),
+                ProjCoordinate(upperLeft.x + right * xScale, upperLeft.y - top * yScale),
+                ProjCoordinate(upperLeft.x + right * xScale, upperLeft.y - bottom * yScale),
+                ProjCoordinate(upperLeft.x + left * xScale, upperLeft.y - bottom * yScale)
+            )
+            val geoCorners = projectedCorners.map { inverse.transform(it, ProjCoordinate()) }
+            val west = geoCorners.minOf { it.x }; val east = geoCorners.maxOf { it.x }
+            val south = geoCorners.minOf { it.y }; val north = geoCorners.maxOf { it.y }
             val bitmap = Bitmap.createBitmap(pixels, outWidth, outHeight, Bitmap.Config.ARGB_8888)
             val time = timeFromUrl(href)
-            return NativeRadarFrame(time, bitmap, markerX, markerY)
+            return NativeRadarFrame(time, bitmap, markerX, markerY, west, east, north, south)
         }
     }
 
