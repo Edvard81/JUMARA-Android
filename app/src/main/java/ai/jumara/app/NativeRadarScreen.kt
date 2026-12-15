@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -71,7 +72,7 @@ private data class NativeRadarFrame(
 )
 
 @Composable
-internal fun RadarScreen(latitude: Double, longitude: Double) {
+internal fun RadarScreen(latitude: Double, longitude: Double, onBack: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var frames by remember { mutableStateOf<List<NativeRadarFrame>>(emptyList()) }
     var selectedFrameIndex by remember { mutableIntStateOf(0) }
@@ -79,6 +80,7 @@ internal fun RadarScreen(latitude: Double, longitude: Double) {
     var playing by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var refreshToken by remember { mutableIntStateOf(0) }
+    var cloudsEnabled by remember { mutableStateOf(true) }
 
     LaunchedEffect(latitude, longitude, refreshToken) {
         loading = true
@@ -86,20 +88,19 @@ internal fun RadarScreen(latitude: Double, longitude: Double) {
         try {
             val loaded = NativeOperaRadarRepository.load(context, latitude, longitude)
             if (loaded.isEmpty()) {
-                errorMessage = "Az OPERA nem adott megjeleníthető radarképkockát."
+                errorMessage = "Nincs megjeleníthető csapadékadat."
                 frames = emptyList()
             } else {
                 frames = loaded
                 selectedFrameIndex = loaded.lastIndex
             }
         } catch (error: Exception) {
-            errorMessage = error.message ?: "A csapadékradar adatai most nem érhetők el."
+            errorMessage = error.message ?: "A csapadékradar most nem érhető el."
         } finally {
             loading = false
         }
     }
 
-    // Refresh the radar independently of the general weather refresh.
     LaunchedEffect(latitude, longitude) {
         while (true) {
             delay(15 * 60 * 1000L)
@@ -115,155 +116,109 @@ internal fun RadarScreen(latitude: Double, longitude: Double) {
     }
 
     val selectedFrame = frames.getOrNull(selectedFrameIndex)
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White)
+    Column(
+        Modifier.fillMaxSize().background(Color(0xFFE8F0E9))
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        "JUMARA · OPERA csapadékradar",
-                        color = Color(0xFF173D2F),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            RadarMapView(
+                latitude = latitude,
+                longitude = longitude,
+                frame = selectedFrame,
+                showClouds = cloudsEnabled,
+                refreshToken = refreshToken,
+                modifier = Modifier.fillMaxSize()
+            )
+
+            Row(
+                Modifier.align(Alignment.TopStart).padding(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilledIconButton(
+                    onClick = onBack,
+                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color.White.copy(alpha = .94f), contentColor = Color(0xFF173D2F))
+                ) { Icon(Icons.Rounded.ArrowBack, contentDescription = "Vissza az időjáráshoz") }
+            }
+
+            Row(
+                Modifier.align(Alignment.TopEnd).padding(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilledIconButton(
+                    onClick = { cloudsEnabled = !cloudsEnabled },
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = if (cloudsEnabled) Color(0xFF173D2F) else Color.White.copy(alpha = .94f),
+                        contentColor = if (cloudsEnabled) Color.White else Color(0xFF173D2F)
                     )
-                    Text(
-                        "Mért csapadékintenzitás · mm/h · 2 km-es rács",
-                        color = Color(0xFF78847A),
-                        fontSize = 10.sp
-                    )
-                }
-                IconButton(
+                ) { Icon(Icons.Rounded.Cloud, contentDescription = if (cloudsEnabled) "Felhőréteg be" else "Felhőréteg ki") }
+                FilledIconButton(
                     onClick = { if (!loading) refreshToken++ },
-                    enabled = !loading
-                ) {
-                    Icon(
-                        Icons.Rounded.Refresh,
-                        contentDescription = "Radar frissítése",
-                        tint = Color(0xFF173D2F)
-                    )
-                }
+                    enabled = !loading,
+                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color.White.copy(alpha = .94f), contentColor = Color(0xFF173D2F))
+                ) { Icon(Icons.Rounded.Refresh, contentDescription = "Radar frissítése") }
             }
 
             if (loading && frames.isEmpty()) {
-                Box(
-                    Modifier.fillMaxWidth().height(300.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        CircularProgressIndicator(color = Color(0xFF287A55))
-                        Text("OPERA radarképek letöltése és feldolgozása…", color = Color(0xFF78847A), fontSize = 11.sp)
-                    }
-                }
-            } else {
-                RadarMapView(
-                    latitude = latitude,
-                    longitude = longitude,
-                    frame = selectedFrame,
-                    modifier = Modifier.fillMaxWidth().height(360.dp)
+                CircularProgressIndicator(
+                    Modifier.align(Alignment.Center),
+                    color = Color(0xFF287A55)
                 )
             }
-
-            if (frames.isNotEmpty()) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        selectedFrame?.let { "Időpont: ${it.time}" } ?: "Nincs kiválasztott képkocka",
-                        color = Color(0xFF173D2F),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        "${selectedFrameIndex + 1}/${frames.size} képkocka",
-                        color = Color(0xFF78847A),
-                        fontSize = 10.sp
-                    )
-                }
-                Slider(
-                    value = selectedFrameIndex.toFloat(),
-                    onValueChange = { value ->
-                        playing = false
-                        selectedFrameIndex = value.toInt().coerceIn(0, frames.lastIndex)
-                    },
-                    valueRange = 0f..frames.lastIndex.toFloat(),
-                    steps = (frames.size - 2).coerceAtLeast(0),
-                    colors = SliderDefaults.colors(
-                        thumbColor = Color(0xFF287A55),
-                        activeTrackColor = Color(0xFF287A55)
-                    )
-                )
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    IconButton(
-                        onClick = { selectedFrameIndex = (selectedFrameIndex - 1).coerceAtLeast(0); playing = false },
-                        enabled = selectedFrameIndex > 0
-                    ) {
-                        Icon(Icons.Rounded.ArrowBack, contentDescription = "Előző képkocka", tint = Color(0xFF173D2F))
-                    }
-                    FilledIconButton(
-                        onClick = { playing = !playing },
-                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(0xFF287A55))
-                    ) {
-                        Icon(
-                            if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = if (playing) "Animáció szüneteltetése" else "Radar animáció indítása"
-                        )
-                    }
-                    IconButton(
-                        onClick = { selectedFrameIndex = (selectedFrameIndex + 1).coerceAtMost(frames.lastIndex); playing = false },
-                        enabled = selectedFrameIndex < frames.lastIndex
-                    ) {
-                        Icon(Icons.Rounded.ArrowForward, contentDescription = "Következő képkocka", tint = Color(0xFF173D2F))
-                    }
-                }
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    LegendChip(Color(0xFF64BEFF), "0,1–0,5")
-                    LegendChip(Color(0xFF37BE78), "0,5–1")
-                    LegendChip(Color(0xFFF5DC41), "1–2")
-                    LegendChip(Color(0xFFF5912D), "2–5")
-                    LegendChip(Color(0xFFE14137), "5–10")
-                    LegendChip(Color(0xFF9B41BE), ">10")
-                }
-                Text(
-                    "Színek: csapadékintenzitás mm/h. A száraz terület átlátszó. A térkép két ujjal nagyítható, húzással mozgatható.",
-                    color = Color(0xFF78847A),
-                    fontSize = 9.sp
-                )
-            }
-
             if (errorMessage != null) {
-                Text(
-                    errorMessage!!,
-                    color = Color(0xFFB3261E),
-                    fontSize = 11.sp
-                )
-                TextButton(onClick = { if (!loading) refreshToken++ }) {
-                    Text("Újrapróbálás")
+                Surface(
+                    Modifier.align(Alignment.Center).padding(20.dp),
+                    color = Color.White.copy(alpha = .96f),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Column(Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(errorMessage!!, color = Color(0xFFB3261E), fontSize = 12.sp)
+                        TextButton(onClick = { if (!loading) refreshToken++ }) { Text("Újrapróbálás") }
+                    }
                 }
-            } else if (loading && frames.isNotEmpty()) {
-                Text("Radarfrissítés folyamatban…", color = Color(0xFF78847A), fontSize = 9.sp)
             }
+        }
 
-            Text(
-                "Adatforrás: EUMETNET OPERA / MeteoGate · Térképalap: © OpenStreetMap közreműködők. A radaradat frissülése a szolgáltató mérési ciklusától függ.",
-                color = Color(0xFF78847A),
-                fontSize = 8.sp
-            )
+        if (frames.isNotEmpty()) {
+            Surface(color = Color.White.copy(alpha = .97f), shadowElevation = 5.dp) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp)) {
+                    Slider(
+                        value = selectedFrameIndex.toFloat(),
+                        onValueChange = { value ->
+                            playing = false
+                            selectedFrameIndex = value.toInt().coerceIn(0, frames.lastIndex)
+                        },
+                        valueRange = 0f..frames.lastIndex.toFloat(),
+                        steps = (frames.size - 2).coerceAtLeast(0),
+                        modifier = Modifier.fillMaxWidth().height(30.dp),
+                        colors = SliderDefaults.colors(
+                            thumbColor = Color(0xFF287A55),
+                            activeTrackColor = Color(0xFF287A55)
+                        )
+                    )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        IconButton(
+                            onClick = { selectedFrameIndex = (selectedFrameIndex - 1).coerceAtLeast(0); playing = false },
+                            enabled = selectedFrameIndex > 0
+                        ) { Icon(Icons.Rounded.ArrowBack, contentDescription = "Előző időpont", tint = Color(0xFF173D2F)) }
+                        FilledIconButton(
+                            onClick = { playing = !playing },
+                            colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(0xFF287A55))
+                        ) {
+                            Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = if (playing) "Szünet" else "Animáció indítása")
+                        }
+                        IconButton(
+                            onClick = { selectedFrameIndex = (selectedFrameIndex + 1).coerceAtMost(frames.lastIndex); playing = false },
+                            enabled = selectedFrameIndex < frames.lastIndex
+                        ) { Icon(Icons.Rounded.ArrowForward, contentDescription = "Következő időpont", tint = Color(0xFF173D2F)) }
+                    }
+                }
+            }
         }
     }
 }
@@ -305,7 +260,7 @@ private fun mercatorLatitude(y:Double,z:Int):Double {
         Box(Modifier.size(7.dp).background(color,RoundedCornerShape(2.dp)));Text(label,color=Color(0xFF526158),fontSize=8.sp)
     }
 }
-@Composable private fun RadarMapView(latitude:Double,longitude:Double,frame:NativeRadarFrame?,modifier:Modifier=Modifier) {
+@Composable private fun RadarMapView(latitude:Double,longitude:Double,frame:NativeRadarFrame?,showClouds:Boolean,refreshToken:Int,modifier:Modifier=Modifier) {
     val context=androidx.compose.ui.platform.LocalContext.current
     // Vojvodina is the default radar viewport; users can pan and zoom freely.
     var zoom by remember { mutableIntStateOf(9) }
@@ -314,6 +269,8 @@ private fun mercatorLatitude(y:Double,z:Int):Double {
     var centerLon by remember(latitude, longitude) { mutableDoubleStateOf(longitude) }
     var canvasSize by remember{mutableStateOf(IntSize.Zero)}
     var tiles by remember{mutableStateOf<Map<String,Bitmap>>(emptyMap())}
+    var cloudBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var cloudLoading by remember { mutableStateOf(false) }
     val specs=remember(zoom,centerLat,centerLon,canvasSize) {
         if(canvasSize.width<=0||canvasSize.height<=0) emptyList() else {
             val c=mercatorPoint(centerLat,centerLon,zoom);val left=c.x-canvasSize.width/2.0;val top=c.y-canvasSize.height/2.0
@@ -324,6 +281,17 @@ private fun mercatorLatitude(y:Double,z:Int):Double {
     }
     LaunchedEffect(specs) {
         if(specs.isNotEmpty()) tiles=specs.mapNotNull{t->OSMTileCache.load(context,t)?.let{t.key to it}}.toMap()
+    }
+    LaunchedEffect(zoom, centerLat, centerLon, canvasSize, showClouds, refreshToken) {
+        if (!showClouds || canvasSize.width <= 0 || canvasSize.height <= 0) {
+            cloudBitmap = null
+        } else {
+            cloudLoading = true
+            cloudBitmap = withContext(Dispatchers.IO) {
+                CloudMaskRepository.load(centerLat, centerLon, zoom, canvasSize.width, canvasSize.height)
+            }
+            cloudLoading = false
+        }
     }
     Box(modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xFFE8F0E9)).pointerInput(Unit) {
         detectTransformGestures { _, pan, gestureScale, _ ->
@@ -357,6 +325,9 @@ private fun mercatorLatitude(y:Double,z:Int):Double {
             val c=mercatorPoint(centerLat,centerLon,zoom);val ox=c.x-size.width/2.0;val oy=c.y-size.height/2.0
             drawRect(Color(0xFFE8F0E9))
             specs.forEach{t->tiles[t.key]?.let{bmp->drawImage(bmp.asImageBitmap(),dstOffset=IntOffset((t.drawX*256.0-ox).toInt(),(t.y*256.0-oy).toInt()),dstSize=IntSize(256,256))}}
+            cloudBitmap?.let { cloud ->
+                drawImage(cloud.asImageBitmap(), dstOffset = IntOffset.Zero, dstSize = IntSize(size.width.toInt(), size.height.toInt()), alpha = 0.72f)
+            }
             if(frame!=null) {
                 val l=mercatorPoint(centerLat,frame.west,zoom).x-ox;val r=mercatorPoint(centerLat,frame.east,zoom).x-ox
                 val top=mercatorPoint(frame.north,centerLon,zoom).y-oy;val bottom=mercatorPoint(frame.south,centerLon,zoom).y-oy
@@ -385,9 +356,53 @@ private fun mercatorLatitude(y:Double,z:Int):Double {
                 contentPadding = PaddingValues(0.dp)
             ) { Text("−", fontSize = 20.sp, color = Color(0xFF173D2F)) }
         }
-        Text("© OpenStreetMap közreműködők",Modifier.align(Alignment.BottomStart).padding(5.dp).background(Color.White.copy(alpha=.9f),RoundedCornerShape(4.dp)).padding(5.dp),color=Color(0xFF40534A),fontSize=8.sp)
-        Text("Nagyítás: két ujjal · Mozgatás: húzás",Modifier.align(Alignment.BottomEnd).padding(5.dp).background(Color.White.copy(alpha=.9f),RoundedCornerShape(4.dp)).padding(5.dp),color=Color(0xFF40534A),fontSize=8.sp)
+        if (cloudLoading) {
+            CircularProgressIndicator(Modifier.align(Alignment.BottomEnd).padding(10.dp).size(20.dp), strokeWidth = 2.dp, color = Color(0xFF287A55))
+        }
     }
+}
+
+
+private object CloudMaskRepository {
+    private const val WMS = "https://view.eumetsat.int/geoserver/ows"
+
+    suspend fun load(centerLat: Double, centerLon: Double, zoom: Int, width: Int, height: Int): Bitmap? =
+        withContext(Dispatchers.IO) {
+            val center = mercatorPoint(centerLat, centerLon, zoom)
+            val left = center.x - width / 2.0
+            val right = center.x + width / 2.0
+            val top = center.y - height / 2.0
+            val bottom = center.y + height / 2.0
+            val world = 256.0 * (1 shl zoom)
+            val west = (left / world * 360.0 - 180.0).coerceIn(-79.0, 79.0)
+            val east = (right / world * 360.0 - 180.0).coerceIn(-79.0, 79.0)
+            val north = mercatorLatitude(top.coerceIn(0.0, world), zoom).coerceIn(-67.5, 67.5)
+            val south = mercatorLatitude(bottom.coerceIn(0.0, world), zoom).coerceIn(-67.5, 67.5)
+            if (east <= west || north <= south) return@withContext null
+            val outWidth = width.coerceIn(256, 1200)
+            val outHeight = height.coerceIn(256, 1200)
+            val bbox = "$west,$south,$east,$north"
+            val request = "$WMS?service=WMS&request=GetMap&version=1.1.1" +
+                "&layers=msg_fes%3Aclm&styles=&srs=EPSG%3A4326" +
+                "&bbox=$bbox&width=$outWidth&height=$outHeight" +
+                "&format=image%2Fpng&transparent=true"
+            try {
+                val connection = (URL(request).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 12000
+                    readTimeout = 20000
+                    setRequestProperty("User-Agent", "JUMARA.ai Android weather map")
+                    setRequestProperty("Accept", "image/png")
+                }
+                try {
+                    if (connection.responseCode !in 200..299) return@withContext null
+                    connection.inputStream.use { BitmapFactory.decodeStream(it) }
+                } finally {
+                    connection.disconnect()
+                }
+            } catch (_: Exception) {
+                null
+            }
+        }
 }
 
 private object NativeOperaRadarRepository {
