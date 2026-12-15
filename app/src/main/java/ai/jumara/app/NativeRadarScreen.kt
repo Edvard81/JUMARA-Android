@@ -72,7 +72,7 @@ private data class NativeRadarFrame(
 )
 
 @Composable
-internal fun RadarScreen(latitude: Double, longitude: Double, onBack: () -> Unit) {
+internal fun RadarScreen(latitude: Double, longitude: Double, modifier: Modifier = Modifier, onBack: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var frames by remember { mutableStateOf<List<NativeRadarFrame>>(emptyList()) }
     var selectedFrameIndex by remember { mutableIntStateOf(0) }
@@ -117,7 +117,7 @@ internal fun RadarScreen(latitude: Double, longitude: Double, onBack: () -> Unit
 
     val selectedFrame = frames.getOrNull(selectedFrameIndex)
     Column(
-        Modifier.fillMaxSize().background(Color(0xFFE8F0E9))
+        modifier.fillMaxSize().background(Color(0xFFE8F0E9))
     ) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             RadarMapView(
@@ -293,7 +293,7 @@ private fun mercatorLatitude(y:Double,z:Int):Double {
             cloudLoading = false
         }
     }
-    Box(modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xFFE8F0E9)).pointerInput(Unit) {
+    Box(modifier.background(Color(0xFFE8F0E9)).pointerInput(Unit) {
         detectTransformGestures { _, pan, gestureScale, _ ->
             val p = mercatorPoint(centerLat, centerLon, zoom)
             val world = 256.0 * (1 shl zoom)
