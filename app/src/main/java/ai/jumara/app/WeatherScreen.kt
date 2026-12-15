@@ -145,6 +145,11 @@ fun WeatherScreen(
         }
     }
 
+    if (selectedTab == MeteoTab.RADAR && snapshot != null) {
+        RadarScreen(snapshot!!.latitude, snapshot!!.longitude) {
+            selectedTab = MeteoTab.OVERVIEW
+        }
+    } else {
     Column(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).background(Color(0xFFF4F6EF)).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -242,6 +247,7 @@ fun WeatherScreen(
             )
             Text(" · A modelladat nem helyszíni szenzormérés.", color = MeteoMuted, fontSize = 9.sp)
         }
+    }
     }
 
     if (showAddPlace) {
@@ -369,7 +375,7 @@ private fun OverviewContent(data: WeatherSnapshot) {
 
 @Composable
 private fun RadarContent(latitude: Double, longitude: Double) {
-    RadarScreen(latitude, longitude)
+    RadarScreen(latitude, longitude) { }
 }
 @Composable
 private fun HourlyContent(data: WeatherSnapshot) {
