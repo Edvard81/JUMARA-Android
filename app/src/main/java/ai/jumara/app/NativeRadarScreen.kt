@@ -286,6 +286,7 @@ private fun mercatorLatitude(y:Double,z:Int):Double {
         if (!showClouds || canvasSize.width <= 0 || canvasSize.height <= 0) {
             cloudBitmap = null
         } else {
+            delay(450L)
             cloudLoading = true
             cloudBitmap = withContext(Dispatchers.IO) {
                 CloudMaskRepository.load(centerLat, centerLon, zoom, canvasSize.width, canvasSize.height)
@@ -359,6 +360,14 @@ private fun mercatorLatitude(y:Double,z:Int):Double {
         if (cloudLoading) {
             CircularProgressIndicator(Modifier.align(Alignment.BottomEnd).padding(10.dp).size(20.dp), strokeWidth = 2.dp, color = Color(0xFF287A55))
         }
+        Text(
+            "Contains modified EUMETSAT Meteosat data 2026 · © OpenStreetMap contributors",
+            Modifier.align(Alignment.BottomStart).padding(5.dp)
+                .background(Color.White.copy(alpha = .88f), RoundedCornerShape(4.dp))
+                .padding(horizontal = 5.dp, vertical = 3.dp),
+            color = Color(0xFF40534A),
+            fontSize = 7.sp
+        )
     }
 }
 
@@ -379,8 +388,9 @@ private object CloudMaskRepository {
             val north = mercatorLatitude(top.coerceIn(0.0, world), zoom).coerceIn(-67.5, 67.5)
             val south = mercatorLatitude(bottom.coerceIn(0.0, world), zoom).coerceIn(-67.5, 67.5)
             if (east <= west || north <= south) return@withContext null
-            val outWidth = width.coerceIn(256, 1200)
-            val outHeight = height.coerceIn(256, 1200)
+            val scale = min(1.0, 1200.0 / max(width, height).toDouble())
+            val outWidth = (width * scale).toInt().coerceAtLeast(1)
+            val outHeight = (height * scale).toInt().coerceAtLeast(1)
             val bbox = "$west,$south,$east,$north"
             val request = "$WMS?service=WMS&request=GetMap&version=1.1.1" +
                 "&layers=msg_fes%3Aclm&styles=&srs=EPSG%3A4326" +
