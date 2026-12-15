@@ -91,7 +91,11 @@ internal fun RadarScreen(latitude: Double, longitude: Double) {
                 lastUpdated = DateTimeFormatter.ofPattern("HH:mm:ss")
                     .withZone(ZoneId.systemDefault()).format(Instant.now())
                 val colored = result.sumOf { it.coloredPixels }
-                message = "OPERA RATE · ${result.size} képkocka · ${colored} színes képpont · frissítve: $lastUpdated"
+                message = if (colored == 0) {
+                    "OPERA RATE · ${result.size} képkocka · a kiválasztott térségben jelenleg nincs kimutatható csapadék · frissítve: $lastUpdated"
+                } else {
+                    "OPERA RATE · ${result.size} képkocka · ${colored} csapadékos képpont · frissítve: $lastUpdated"
+                }
             } else {
                 message = "Az OPERA most nem adott megjeleníthető radaradatot."
             }
@@ -145,7 +149,11 @@ internal fun RadarScreen(latitude: Double, longitude: Double) {
             Text("mm/óra · kék: gyenge, zöld: mérsékelt, sárga–piros–lila: erős csapadék", color = Color(0xFF78847A), fontSize = 9.sp)
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(frames.getOrNull(selected)?.time ?: "Nincs képkocka", color = Color(0xFF173D2F), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                val activeFrame = frames.getOrNull(selected)
+                Text(
+                    activeFrame?.let { if (it.coloredPixels == 0) "${it.time} · nincs csapadék" else it.time } ?: "Radaradat betöltése…",
+                    color = Color(0xFF173D2F), fontSize = 11.sp, fontWeight = FontWeight.SemiBold
+                )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = {
                         if (!playing && selected == frames.lastIndex) selected = 0
@@ -325,14 +333,25 @@ private object NativeOperaRadarRepository {
                 }?.optString("href")?.takeIf { it.startsWith("https://") }
             }.sortedBy { href -> Regex("@(\\d{8}T\\d{4})@").find(href)?.groupValues?.get(1).orEmpty() }.takeLast(12)
             if (files.isEmpty()) throw IllegalStateException("Nem érkezett OPERA HDF5 fájl")
-            files.map { href ->
-                val file = downloadHdf5(context, href)
+            val decodedFrames = mutableListOf<NativeRadarFrame>()
+            var failedFrames = 0
+            files.forEach { href ->
+                var file: File? = null
                 try {
-                    decodeFrame(file, href, latitude, longitude)
+                    file = downloadHdf5(context, href)
+                    decodedFrames += decodeFrame(file, href, latitude, longitude)
+                } catch (_: Exception) {
+                    // A single damaged or unavailable timestamp must not discard
+                    // the other usable observations in the animation sequence.
+                    failedFrames++
                 } finally {
-                    file.delete()
+                    file?.delete()
                 }
             }
+            if (decodedFrames.isEmpty()) {
+                throw IllegalStateException("Az OPERA fájlok letöltődtek, de egyik időpont sem volt feldolgozható ($failedFrames hibás képkocka).")
+            }
+            decodedFrames
         }
 
     private fun requestJson(url: String): JSONObject {
@@ -472,10 +491,10 @@ private object NativeOperaRadarRepository {
             val geoCorners = projectedCorners.map { inverse.transform(it, ProjCoordinate()) }
             val west = geoCorners.minOf { it.x }; val east = geoCorners.maxOf { it.x }
             val south = geoCorners.minOf { it.y }; val north = geoCorners.maxOf { it.y }
+            // A fully transparent radar frame is valid: it means no measurable
+            // precipitation in this region at this timestamp, not a decode failure.
+            // Keeping dry frames is essential so the timeline and animation remain usable.
             val coloredPixels = pixels.count { AndroidColor.alpha(it) > 0 }
-            if (coloredPixels == 0) {
-                throw IllegalStateException("Az OPERA fájl letöltődött, de a helyi kivágásban nincs látható csapadékpixel.")
-            }
             val bitmap = Bitmap.createBitmap(pixels, outWidth, outHeight, Bitmap.Config.ARGB_8888)
             val time = timeFromUrl(href)
             return NativeRadarFrame(time, bitmap, coloredPixels, markerX, markerY, west, east, north, south)
