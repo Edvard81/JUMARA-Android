@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -70,69 +71,197 @@ private data class NativeRadarFrame(
 
 @Composable
 internal fun RadarScreen(latitude: Double, longitude: Double) {
-    var loadError by remember { mutableStateOf<String?>(null) }
-    var reloadKey by remember { mutableIntStateOf(0) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var frames by remember { mutableStateOf<List<NativeRadarFrame>>(emptyList()) }
+    var selectedFrameIndex by remember { mutableIntStateOf(0) }
+    var loading by remember { mutableStateOf(false) }
+    var playing by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var refreshToken by remember { mutableIntStateOf(0) }
 
+    LaunchedEffect(latitude, longitude, refreshToken) {
+        loading = true
+        errorMessage = null
+        try {
+            val loaded = NativeOperaRadarRepository.load(context, latitude, longitude)
+            if (loaded.isEmpty()) {
+                errorMessage = "Az OPERA nem adott megjeleníthető radarképkockát."
+                frames = emptyList()
+            } else {
+                frames = loaded
+                selectedFrameIndex = loaded.lastIndex
+            }
+        } catch (error: Exception) {
+            errorMessage = error.message ?: "A csapadékradar adatai most nem érhetők el."
+        } finally {
+            loading = false
+        }
+    }
+
+    // Refresh the radar independently of the general weather refresh.
+    LaunchedEffect(latitude, longitude) {
+        while (true) {
+            delay(15 * 60 * 1000L)
+            refreshToken++
+        }
+    }
+
+    LaunchedEffect(playing, frames.size) {
+        while (playing && frames.size > 1) {
+            delay(850L)
+            selectedFrameIndex = (selectedFrameIndex + 1) % frames.size
+        }
+    }
+
+    val selectedFrame = frames.getOrNull(selectedFrameIndex)
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White)
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                "VojvodinaMeteo · élő csapadékradar",
-                color = Color(0xFF173D2F),
-                fontWeight = FontWeight.Bold,
-                fontSize = 15.sp
-            )
-            Text(
-                "Külső, működő radartérkép · automatikus frissítés · animáció és térképnagyítás a szolgáltató felületén.",
-                color = Color(0xFF78847A), fontSize = 11.sp
-            )
-            androidx.compose.ui.viewinterop.AndroidView(
-                modifier = Modifier.fillMaxWidth().height(650.dp),
-                factory = { context ->
-                    android.webkit.WebView(context).apply {
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        settings.loadsImagesAutomatically = true
-                        settings.useWideViewPort = true
-                        settings.loadWithOverviewMode = true
-                        settings.javaScriptCanOpenWindowsAutomatically = false
-                        settings.setSupportMultipleWindows(false)
-                        settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
-                        webViewClient = object : android.webkit.WebViewClient() {
-                            override fun onPageFinished(view: android.webkit.WebView?, url: String?) {
-                                loadError = null
-                            }
-                            override fun onReceivedError(
-                                view: android.webkit.WebView?,
-                                request: android.webkit.WebResourceRequest?,
-                                error: android.webkit.WebResourceError?
-                            ) {
-                                if (request?.isForMainFrame == true) {
-                                    loadError = "A radartérkép nem tölthető be. Ellenőrizd az internetkapcsolatot, majd frissíts."
-                                }
-                            }
-                        }
-                        webChromeClient = android.webkit.WebChromeClient()
-                        loadUrl("https://vojvodinameteo.rs/radarska-slika/")
-                    }
-                },
-                update = { webView ->
-                    if (reloadKey > 0) webView.reload()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "JUMARA · OPERA csapadékradar",
+                        color = Color(0xFF173D2F),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp
+                    )
+                    Text(
+                        "Mért csapadékintenzitás · mm/h · 2 km-es rács",
+                        color = Color(0xFF78847A),
+                        fontSize = 10.sp
+                    )
                 }
-            )
-            if (loadError != null) {
-                Text(loadError!!, color = Color(0xFFB3261E), fontSize = 11.sp)
-                TextButton(onClick = { reloadKey++ }) { Text("Radar újratöltése") }
+                IconButton(
+                    onClick = { if (!loading) refreshToken++ },
+                    enabled = !loading
+                ) {
+                    Icon(
+                        Icons.Rounded.Refresh,
+                        contentDescription = "Radar frissítése",
+                        tint = Color(0xFF173D2F)
+                    )
+                }
             }
+
+            if (loading && frames.isEmpty()) {
+                Box(
+                    Modifier.fillMaxWidth().height(300.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CircularProgressIndicator(color = Color(0xFF287A55))
+                        Text("OPERA radarképek letöltése és feldolgozása…", color = Color(0xFF78847A), fontSize = 11.sp)
+                    }
+                }
+            } else {
+                RadarMapView(
+                    latitude = latitude,
+                    longitude = longitude,
+                    frame = selectedFrame,
+                    modifier = Modifier.fillMaxWidth().height(360.dp)
+                )
+            }
+
+            if (frames.isNotEmpty()) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        selectedFrame?.let { "Időpont: ${it.time}" } ?: "Nincs kiválasztott képkocka",
+                        color = Color(0xFF173D2F),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        "${selectedFrameIndex + 1}/${frames.size} képkocka",
+                        color = Color(0xFF78847A),
+                        fontSize = 10.sp
+                    )
+                }
+                Slider(
+                    value = selectedFrameIndex.toFloat(),
+                    onValueChange = { value ->
+                        playing = false
+                        selectedFrameIndex = value.toInt().coerceIn(0, frames.lastIndex)
+                    },
+                    valueRange = 0f..frames.lastIndex.toFloat(),
+                    steps = (frames.size - 2).coerceAtLeast(0),
+                    colors = SliderDefaults.colors(
+                        thumbColor = Color(0xFF287A55),
+                        activeTrackColor = Color(0xFF287A55)
+                    )
+                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    IconButton(
+                        onClick = { selectedFrameIndex = (selectedFrameIndex - 1).coerceAtLeast(0); playing = false },
+                        enabled = selectedFrameIndex > 0
+                    ) {
+                        Icon(Icons.Rounded.ArrowBack, contentDescription = "Előző képkocka", tint = Color(0xFF173D2F))
+                    }
+                    FilledIconButton(
+                        onClick = { playing = !playing },
+                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(0xFF287A55))
+                    ) {
+                        Icon(
+                            if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (playing) "Animáció szüneteltetése" else "Radar animáció indítása"
+                        )
+                    }
+                    IconButton(
+                        onClick = { selectedFrameIndex = (selectedFrameIndex + 1).coerceAtMost(frames.lastIndex); playing = false },
+                        enabled = selectedFrameIndex < frames.lastIndex
+                    ) {
+                        Icon(Icons.Rounded.ArrowForward, contentDescription = "Következő képkocka", tint = Color(0xFF173D2F))
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    LegendChip(Color(0xFF64BEFF), "0,1–0,5")
+                    LegendChip(Color(0xFF37BE78), "0,5–1")
+                    LegendChip(Color(0xFFF5DC41), "1–2")
+                    LegendChip(Color(0xFFF5912D), "2–5")
+                    LegendChip(Color(0xFFE14137), "5–10")
+                    LegendChip(Color(0xFF9B41BE), ">10")
+                }
+                Text(
+                    "Színek: csapadékintenzitás mm/h. A száraz terület átlátszó. A térkép két ujjal nagyítható, húzással mozgatható.",
+                    color = Color(0xFF78847A),
+                    fontSize = 9.sp
+                )
+            }
+
+            if (errorMessage != null) {
+                Text(
+                    errorMessage!!,
+                    color = Color(0xFFB3261E),
+                    fontSize = 11.sp
+                )
+                TextButton(onClick = { if (!loading) refreshToken++ }) {
+                    Text("Újrapróbálás")
+                }
+            } else if (loading && frames.isNotEmpty()) {
+                Text("Radarfrissítés folyamatban…", color = Color(0xFF78847A), fontSize = 9.sp)
+            }
+
             Text(
-                "Radarkép és adatok: VojvodinaMeteo; az eredeti szolgáltatói felület jelenik meg. A radarkép frissülése és elérhetősége a külső forrástól függ.",
-                color = Color(0xFF78847A), fontSize = 9.sp
+                "Adatforrás: EUMETNET OPERA / MeteoGate · Térképalap: © OpenStreetMap közreműködők. A radaradat frissülése a szolgáltató mérési ciklusától függ.",
+                color = Color(0xFF78847A),
+                fontSize = 8.sp
             )
         }
     }
@@ -180,8 +309,8 @@ private fun mercatorLatitude(y:Double,z:Int):Double {
     // Vojvodina is the default radar viewport; users can pan and zoom freely.
     var zoom by remember { mutableIntStateOf(9) }
     var visualScale by remember { mutableFloatStateOf(1f) }
-    var centerLat by remember { mutableDoubleStateOf(45.65) }
-    var centerLon by remember { mutableDoubleStateOf(19.95) }
+    var centerLat by remember(latitude, longitude) { mutableDoubleStateOf(latitude) }
+    var centerLon by remember(latitude, longitude) { mutableDoubleStateOf(longitude) }
     var canvasSize by remember{mutableStateOf(IntSize.Zero)}
     var tiles by remember{mutableStateOf<Map<String,Bitmap>>(emptyMap())}
     val specs=remember(zoom,centerLat,centerLon,canvasSize) {
