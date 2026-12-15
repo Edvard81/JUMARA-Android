@@ -146,7 +146,7 @@ fun WeatherScreen(
     }
 
     if (selectedTab == MeteoTab.RADAR && snapshot != null) {
-        RadarScreen(snapshot!!.latitude, snapshot!!.longitude) {
+        RadarScreen(snapshot!!.latitude, snapshot!!.longitude, modifier = modifier) {
             selectedTab = MeteoTab.OVERVIEW
         }
     } else {
