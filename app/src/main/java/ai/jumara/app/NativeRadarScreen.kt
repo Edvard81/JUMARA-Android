@@ -80,7 +80,7 @@ internal fun RadarScreen(latitude: Double, longitude: Double, modifier: Modifier
     var playing by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var refreshToken by remember { mutableIntStateOf(0) }
-    var cloudsEnabled by remember { mutableStateOf(true) }
+    var cloudsEnabled by remember { mutableStateOf(false) }
 
     LaunchedEffect(latitude, longitude, refreshToken) {
         loading = true
