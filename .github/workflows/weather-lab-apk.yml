@@ -2,33 +2,52 @@ name: JUMARA Weather Lab APK
 
 on:
   push:
-    paths:
-      - 'weather-standalone/**'
-      - '.github/workflows/weather-lab-apk.yml'
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: weather-lab-apk
+  cancel-in-progress: true
+
 jobs:
   build:
     name: Build standalone weather test APK
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - name: Checkout
+      - name: Checkout source
         uses: actions/checkout@v4
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - name: Set up Gradle
+
+      - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+
+      - name: Verify project files
+        run: |
+          test -f weather-standalone/settings.gradle.kts
+          test -f weather-standalone/app/build.gradle.kts
+          test -f weather-standalone/app/src/main/AndroidManifest.xml
+
       - name: Build debug APK
-        run: gradle --no-daemon -p weather-standalone assembleDebug
-      - name: Upload APK
+        run: gradle --no-daemon --stacktrace -p weather-standalone :app:assembleDebug
+
+      - name: Verify APK
+        run: |
+          test -s weather-standalone/app/build/outputs/apk/debug/app-debug.apk
+          ls -lh weather-standalone/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
           name: jumara-weather-lab-debug
