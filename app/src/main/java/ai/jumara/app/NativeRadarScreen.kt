@@ -80,7 +80,7 @@ internal fun RadarScreen(latitude: Double, longitude: Double, modifier: Modifier
     var playing by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var refreshToken by remember { mutableIntStateOf(0) }
-    var cloudsEnabled by remember { mutableStateOf(false) }
+    var cloudsEnabled by remember { mutableStateOf(true) }
 
     LaunchedEffect(latitude, longitude, refreshToken) {
         loading = true
@@ -340,7 +340,7 @@ private fun mercatorLatitude(y:Double,z:Int):Double {
         }
         Column(
             Modifier.align(Alignment.TopEnd)
-                .padding(8.dp)
+                .padding(top = 64.dp, end = 8.dp)
                 .width(44.dp)
                 .background(Color.White.copy(alpha = .94f), RoundedCornerShape(9.dp)),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -405,7 +405,31 @@ private object CloudMaskRepository {
                 }
                 try {
                     if (connection.responseCode !in 200..299) return@withContext null
-                    connection.inputStream.use { BitmapFactory.decodeStream(it) }
+                    val source = connection.inputStream.use { BitmapFactory.decodeStream(it) }
+                        ?: return@withContext null
+
+                    // The WMS image is in geographic (lon/lat) coordinates, while
+                    // the map canvas is Web Mercator. Reproject each output row so
+                    // cloud pixels line up with the OSM basemap instead of being
+                    // vertically stretched at Vojvodina's latitude.
+                    val renderScale = min(1.0, 1400.0 / max(width, height).toDouble())
+                    val renderWidth = (width * renderScale).toInt().coerceAtLeast(1)
+                    val renderHeight = (height * renderScale).toInt().coerceAtLeast(1)
+                    val sourcePixels = IntArray(source.width * source.height)
+                    source.getPixels(sourcePixels, 0, source.width, 0, 0, source.width, source.height)
+                    val outputPixels = IntArray(renderWidth * renderHeight)
+                    for (y in 0 until renderHeight) {
+                        val mercatorY = top + (y + 0.5) / renderHeight * (bottom - top)
+                        val latitude = mercatorLatitude(mercatorY.coerceIn(0.0, world), zoom)
+                        val sourceY = (((north - latitude) / (north - south)) * source.height)
+                            .toInt().coerceIn(0, source.height - 1)
+                        for (x in 0 until renderWidth) {
+                            val sourceX = (x.toDouble() / renderWidth * source.width)
+                                .toInt().coerceIn(0, source.width - 1)
+                            outputPixels[y * renderWidth + x] = sourcePixels[sourceY * source.width + sourceX]
+                        }
+                    }
+                    Bitmap.createBitmap(outputPixels, renderWidth, renderHeight, Bitmap.Config.ARGB_8888)
                 } finally {
                     connection.disconnect()
                 }
@@ -508,6 +532,10 @@ private object NativeOperaRadarRepository {
                 ?: throw IllegalStateException("Hiányzó ODIM mérési metaadat")
             val where = hdf.getByPath("/where") as? Group
                 ?: throw IllegalStateException("Hiányzó ODIM térképi metaadat")
+            val quantity = attributeString(dataWhat, "quantity")
+            if (!quantity.equals("RATE", ignoreCase = true)) {
+                throw IllegalStateException("Nem csapadékintenzitás-adat érkezett (ODIM quantity: ${quantity.ifBlank { "ismeretlen" }}).")
+            }
             val noData = attributeNumber(dataWhat, "nodata", -9999000.0)
             val undetect = attributeNumber(dataWhat, "undetect", -8888000.0)
             val gain = attributeNumber(dataWhat, "gain", 1.0)

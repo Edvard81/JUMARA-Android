@@ -30,6 +30,13 @@ class OperaHdf5ReaderTest {
             val validCount = values.count { it.isFinite() && it > -1000.0 }
             assertTrue("The HDF5 raster contains no valid measurement pixels", validCount > 0)
 
+            val measurement = hdf.getByPath("/dataset1/data1/what") as? Group
+                ?: throw AssertionError("Missing ODIM measurement metadata")
+            val quantity = attributeString(measurement, "quantity")
+            assertTrue("Expected RATE (mm/h), got quantity=$quantity", quantity.equals("RATE", ignoreCase = true))
+            val positiveRainPixels = values.count { it.isFinite() && it >= 0.1 && it < 300.0 }
+            assertTrue("The RATE raster contains no plausible positive rain-rate pixels", positiveRainPixels > 0)
+
             val where = hdf.getByPath("/where") as? Group
                 ?: throw AssertionError("Missing ODIM /where group")
             val projection = attributeString(where, "projdef")
