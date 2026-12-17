@@ -38,10 +38,16 @@ with h5py.File(io.BytesIO(binary), "r") as h5:
         elif isinstance(obj, h5py.Group):
             print("GROUP:", "/" + name)
         for key, value in obj.attrs.items():
-            if key in ("gain", "offset", "nodata", "undetect", "projdef", "xsize", "ysize", "xscale", "yscale", "xoff", "yoff", "LL_lon", "LL_lat", "UL_lon", "UL_lat", "UR_lon", "UR_lat", "LR_lon", "LR_lat", "product", "object", "date", "time", "startdate", "starttime", "enddate", "endtime"):
+            if key in ("gain", "offset", "nodata", "undetect", "projdef", "xsize", "ysize", "xscale", "yscale", "xoff", "yoff", "LL_lon", "LL_lat", "UL_lon", "UL_lat", "UR_lon", "UR_lat", "LR_lon", "LR_lat", "product", "object", "date", "time", "startdate", "starttime", "enddate", "endtime", "quantity", "unit"):
                 print("ATTR:", "/" + name, key, repr(value))
     h5.visititems(visitor)
     raster = h5["/dataset1/data1/data"][...]
     valid = raster[np.isfinite(raster) & (raster > -1000.0)]
-    print("VALID_PIXELS:", int(valid.size), "NONZERO_RASTER_PIXELS:", int(np.count_nonzero(valid > 0.0)), "MIN:", float(valid.min()) if valid.size else None, "MAX:", float(valid.max()) if valid.size else None)
+    rain = valid[(valid >= 0.1) & (valid < 300.0)]
+    print("VALID_PIXELS:", int(valid.size), "POSITIVE_RATE_PIXELS:", int(rain.size),
+          "MIN:", float(valid.min()) if valid.size else None,
+          "P50/P90/P95/P99:", np.percentile(valid, [50, 90, 95, 99]).tolist() if valid.size else None,
+          "MAX:", float(valid.max()) if valid.size else None)
+    if rain.size:
+        print("RAIN_RATE_HISTOGRAM_MM_H:", np.histogram(rain, bins=[0.1, 0.5, 1, 2, 5, 10, 20, 50, 100, 300])[0].tolist())
     print("ROOT_ATTRS:", {k: repr(v) for k,v in h5.attrs.items()})
