@@ -339,9 +339,11 @@ private fun mercatorLatitude(y:Double,z:Int):Double {
                 drawCircle(Color(0xFF173D2F),9.dp.toPx(),marker,style=Stroke(width=2.dp.toPx()));drawCircle(Color.White,3.dp.toPx(),marker)
             }
         }
+        // Keep map zoom controls on the left, below Back. The cloud/refresh
+        // actions stay on the upper-right, so the two control groups never overlap.
         Column(
-            Modifier.align(Alignment.TopEnd)
-                .padding(top = 64.dp, end = 8.dp)
+            Modifier.align(Alignment.TopStart)
+                .padding(top = 64.dp, start = 8.dp)
                 .width(44.dp)
                 .background(Color.White.copy(alpha = .94f), RoundedCornerShape(9.dp)),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -465,7 +467,7 @@ private object NativeOperaRadarRepository {
                 links.optJSONObject(index)?.takeIf {
                     it.optString("rel") == "items" && it.optString("type") == "application/x-odim"
                 }?.optString("href")?.takeIf { it.startsWith("https://") }
-            }.sortedBy { href -> Regex("@(\\d{8}T\\d{4})@").find(href)?.groupValues?.get(1).orEmpty() }.takeLast(12)
+            }.distinct().sortedBy { href -> Regex("@(\\d{8}T\\d{4})@").find(href)?.groupValues?.get(1).orEmpty() }.takeLast(12)
             if (files.isEmpty()) throw IllegalStateException("Nem érkezett OPERA HDF5 fájl")
             val decodedFrames = mutableListOf<NativeRadarFrame>()
             var failedFrames = 0
