@@ -12,11 +12,15 @@ android {
         applicationId = "ai.jumara.weatherlab"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.1.2"
+        versionCode = 4
+        versionName = "0.1.3"
+        buildConfigField("int", "WEATHER_BUILD_NUMBER", "${System.getenv("GITHUB_RUN_NUMBER") ?: "18"}")
     }
 
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
