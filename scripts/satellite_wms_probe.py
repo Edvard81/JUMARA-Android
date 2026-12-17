@@ -29,7 +29,7 @@ for layer in ("msg_fes:rgb_natural", "msg_fes:ir108"):
     with urllib.request.urlopen(request, timeout=30) as response:
         content_type = response.headers.get("Content-Type", "")
         payload = response.read()
-    if not payload.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+    if not payload.startswith(b"\x89PNG\r\n\x1a\n"):
         raise RuntimeError(
             f"{layer}: expected PNG image, got content-type={content_type!r}, "
             f"body={payload[:200]!r}"
