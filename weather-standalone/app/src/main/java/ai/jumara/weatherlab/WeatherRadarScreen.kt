@@ -532,6 +532,10 @@ private object NativeOperaRadarRepository {
                 ?: throw IllegalStateException("Hiányzó ODIM mérési metaadat")
             val where = hdf.getByPath("/where") as? Group
                 ?: throw IllegalStateException("Hiányzó ODIM térképi metaadat")
+            val quantity = attributeString(dataWhat, "quantity")
+            if (!quantity.equals("RATE", ignoreCase = true)) {
+                throw IllegalStateException("Nem csapadékintenzitás-adat érkezett (ODIM quantity: ${quantity.ifBlank { "ismeretlen" }}).")
+            }
             val noData = attributeNumber(dataWhat, "nodata", -9999000.0)
             val undetect = attributeNumber(dataWhat, "undetect", -8888000.0)
             val gain = attributeNumber(dataWhat, "gain", 1.0)
