@@ -46,6 +46,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Instant
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.concurrent.ConcurrentHashMap
@@ -289,7 +290,7 @@ private fun mercatorLatitude(y:Double,z:Int):Double {
             delay(450L)
             cloudLoading = true
             cloudBitmap = withContext(Dispatchers.IO) {
-                CloudMaskRepository.load(centerLat, centerLon, zoom, canvasSize.width, canvasSize.height)
+                SatelliteCloudRepository.load(centerLat, centerLon, zoom, canvasSize.width, canvasSize.height)
             }
             cloudLoading = false
         }
@@ -327,7 +328,7 @@ private fun mercatorLatitude(y:Double,z:Int):Double {
             drawRect(Color(0xFFE8F0E9))
             specs.forEach{t->tiles[t.key]?.let{bmp->drawImage(bmp.asImageBitmap(),dstOffset=IntOffset((t.drawX*256.0-ox).toInt(),(t.y*256.0-oy).toInt()),dstSize=IntSize(256,256))}}
             cloudBitmap?.let { cloud ->
-                drawImage(cloud.asImageBitmap(), dstOffset = IntOffset.Zero, dstSize = IntSize(size.width.toInt(), size.height.toInt()), alpha = 0.72f)
+                drawImage(cloud.asImageBitmap(), dstOffset = IntOffset.Zero, dstSize = IntSize(size.width.toInt(), size.height.toInt()), alpha = 0.48f)
             }
             if(frame!=null) {
                 val l=mercatorPoint(centerLat,frame.west,zoom).x-ox;val r=mercatorPoint(centerLat,frame.east,zoom).x-ox
@@ -372,7 +373,7 @@ private fun mercatorLatitude(y:Double,z:Int):Double {
 }
 
 
-private object CloudMaskRepository {
+private object SatelliteCloudRepository {
     private const val WMS = "https://view.eumetsat.int/geoserver/ows"
 
     suspend fun load(centerLat: Double, centerLon: Double, zoom: Int, width: Int, height: Int): Bitmap? =
@@ -392,8 +393,15 @@ private object CloudMaskRepository {
             val outWidth = (width * scale).toInt().coerceAtLeast(1)
             val outHeight = (height * scale).toInt().coerceAtLeast(1)
             val bbox = "$west,$south,$east,$north"
+            // Use actual Meteosat imagery, not the coarse green cloud-class mask.
+            // Natural-colour RGB shows cloud texture by day; IR10.8 works at night.
+            val layer = if (LocalTime.now().hour in 7..17) {
+                "msg_fes%3Argb_natural"
+            } else {
+                "msg_fes%3Air108"
+            }
             val request = "$WMS?service=WMS&request=GetMap&version=1.1.1" +
-                "&layers=msg_fes%3Aclm&styles=&srs=EPSG%3A4326" +
+                "&layers=$layer&styles=&srs=EPSG%3A4326" +
                 "&bbox=$bbox&width=$outWidth&height=$outHeight" +
                 "&format=image%2Fpng&transparent=true"
             try {
