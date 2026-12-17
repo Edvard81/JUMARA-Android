@@ -405,7 +405,31 @@ private object CloudMaskRepository {
                 }
                 try {
                     if (connection.responseCode !in 200..299) return@withContext null
-                    connection.inputStream.use { BitmapFactory.decodeStream(it) }
+                    val source = connection.inputStream.use { BitmapFactory.decodeStream(it) }
+                        ?: return@withContext null
+
+                    // The WMS image is in geographic (lon/lat) coordinates, while
+                    // the map canvas is Web Mercator. Reproject each output row so
+                    // cloud pixels line up with the OSM basemap instead of being
+                    // vertically stretched at Vojvodina's latitude.
+                    val renderScale = min(1.0, 1400.0 / max(width, height).toDouble())
+                    val renderWidth = (width * renderScale).toInt().coerceAtLeast(1)
+                    val renderHeight = (height * renderScale).toInt().coerceAtLeast(1)
+                    val sourcePixels = IntArray(source.width * source.height)
+                    source.getPixels(sourcePixels, 0, source.width, 0, 0, source.width, source.height)
+                    val outputPixels = IntArray(renderWidth * renderHeight)
+                    for (y in 0 until renderHeight) {
+                        val mercatorY = top + (y + 0.5) / renderHeight * (bottom - top)
+                        val latitude = mercatorLatitude(mercatorY.coerceIn(0.0, world), zoom)
+                        val sourceY = (((north - latitude) / (north - south)) * source.height)
+                            .toInt().coerceIn(0, source.height - 1)
+                        for (x in 0 until renderWidth) {
+                            val sourceX = (x.toDouble() / renderWidth * source.width)
+                                .toInt().coerceIn(0, source.width - 1)
+                            outputPixels[y * renderWidth + x] = sourcePixels[sourceY * source.width + sourceX]
+                        }
+                    }
+                    Bitmap.createBitmap(outputPixels, renderWidth, renderHeight, Bitmap.Config.ARGB_8888)
                 } finally {
                     connection.disconnect()
                 }
