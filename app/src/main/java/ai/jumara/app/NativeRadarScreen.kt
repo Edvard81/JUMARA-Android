@@ -80,7 +80,7 @@ internal fun RadarScreen(latitude: Double, longitude: Double, modifier: Modifier
     var playing by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var refreshToken by remember { mutableIntStateOf(0) }
-    var cloudsEnabled by remember { mutableStateOf(false) }
+    var cloudsEnabled by remember { mutableStateOf(true) }
 
     LaunchedEffect(latitude, longitude, refreshToken) {
         loading = true
@@ -340,7 +340,7 @@ private fun mercatorLatitude(y:Double,z:Int):Double {
         }
         Column(
             Modifier.align(Alignment.TopEnd)
-                .padding(8.dp)
+                .padding(top = 64.dp, end = 8.dp)
                 .width(44.dp)
                 .background(Color.White.copy(alpha = .94f), RoundedCornerShape(9.dp)),
             horizontalAlignment = Alignment.CenterHorizontally
