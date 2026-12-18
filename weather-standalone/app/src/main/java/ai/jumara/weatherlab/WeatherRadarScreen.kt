@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.sp
 import io.jhdf.HdfFile
 import io.jhdf.api.Group
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -93,6 +94,8 @@ internal fun RadarScreen(latitude: Double, longitude: Double, modifier: Modifier
             if (loaded.isEmpty() && frames.isEmpty()) {
                 errorMessage = "Nincs megjeleníthető csapadékadat."
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             if (frames.isEmpty()) {
                 errorMessage = error.message ?: "A csapadékradar most nem érhető el."
@@ -384,6 +387,8 @@ private object NativeOperaRadarRepository {
                     decodedFrames.add(0, decodeFrame(file, href, latitude, longitude))
                     val snapshot = decodedFrames.toList()
                     withContext(Dispatchers.Main) { onFramesAvailable(snapshot) }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (_: Exception) {
                     failedFrames++
                 } finally {
