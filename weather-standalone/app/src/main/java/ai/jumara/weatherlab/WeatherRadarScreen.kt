@@ -317,8 +317,8 @@ private fun mercatorLatitude(y:Double,z:Int):Double {
                 drawCircle(Color(0xFF173D2F),9.dp.toPx(),marker,style=Stroke(width=2.dp.toPx()));drawCircle(Color.White,3.dp.toPx(),marker)
             }
         }
-        // Keep map zoom controls on the left, below Back. The cloud/refresh
-        // actions stay on the upper-right, so the two control groups never overlap.
+        // Zoom controls stay at the right-middle; Back and refresh remain
+        // in the top corners, separate from the playback panel below the map.
         Column(
             Modifier.align(Alignment.CenterEnd)
                 .padding(end = 8.dp)
