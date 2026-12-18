@@ -32,6 +32,19 @@ print("HDF5_BYTES:", len(binary))
 Path("radar-probe").mkdir(exist_ok=True)
 Path("radar-probe/opera-sample.h5").write_bytes(binary)
 with h5py.File(io.BytesIO(binary), "r") as h5:
+    quantity = h5["/dataset1/data1/what"].attrs.get("quantity")
+    if isinstance(quantity, np.ndarray):
+        quantity = quantity.item()
+    if isinstance(quantity, bytes):
+        quantity = quantity.decode("ascii", errors="replace")
+    quantity = str(quantity).strip().upper()
+    if quantity != "RATE":
+        raise RuntimeError(f"Expected rainfall intensity RATE data, received {quantity!r}")
+    raster = h5["/dataset1/data1/data"][...]
+    if raster.ndim != 2:
+        raise RuntimeError(f"Expected a 2D radar raster, received shape {raster.shape}")
+    print("VALIDATED_QUANTITY:", quantity, "RASTER_SHAPE:", raster.shape)
+
     def visitor(name, obj):
         if isinstance(obj, h5py.Dataset):
             print("DATASET:", "/" + name, "SHAPE:", obj.shape, "DTYPE:", obj.dtype, "SAMPLE:", repr(obj[...].reshape(-1)[:12].tolist()))
