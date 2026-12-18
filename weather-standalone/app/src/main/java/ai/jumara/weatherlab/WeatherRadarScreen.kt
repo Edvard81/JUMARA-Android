@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.sp
 import io.jhdf.HdfFile
 import io.jhdf.api.Group
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -46,7 +47,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Instant
 import java.time.LocalDateTime
-import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.concurrent.ConcurrentHashMap
@@ -81,22 +81,25 @@ internal fun RadarScreen(latitude: Double, longitude: Double, modifier: Modifier
     var playing by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var refreshToken by remember { mutableIntStateOf(0) }
-    var cloudsEnabled by remember { mutableStateOf(true) }
 
     LaunchedEffect(latitude, longitude, refreshToken) {
         loading = true
         errorMessage = null
         try {
-            val loaded = NativeOperaRadarRepository.load(context, latitude, longitude)
-            if (loaded.isEmpty()) {
-                errorMessage = "Nincs megjeleníthető csapadékadat."
-                frames = emptyList()
-            } else {
-                frames = loaded
-                selectedFrameIndex = loaded.lastIndex
+            val loaded = NativeOperaRadarRepository.load(context, latitude, longitude) { partial ->
+                frames = partial
+                selectedFrameIndex = partial.lastIndex
+                errorMessage = null
             }
+            if (loaded.isEmpty() && frames.isEmpty()) {
+                errorMessage = "Nincs megjeleníthető csapadékadat."
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
-            errorMessage = error.message ?: "A csapadékradar most nem érhető el."
+            if (frames.isEmpty()) {
+                errorMessage = error.message ?: "A csapadékradar most nem érhető el."
+            }
         } finally {
             loading = false
         }
@@ -125,7 +128,6 @@ internal fun RadarScreen(latitude: Double, longitude: Double, modifier: Modifier
                 latitude = latitude,
                 longitude = longitude,
                 frame = selectedFrame,
-                showClouds = cloudsEnabled,
                 refreshToken = refreshToken,
                 modifier = Modifier.fillMaxSize()
             )
@@ -146,13 +148,6 @@ internal fun RadarScreen(latitude: Double, longitude: Double, modifier: Modifier
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                FilledIconButton(
-                    onClick = { cloudsEnabled = !cloudsEnabled },
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = if (cloudsEnabled) Color(0xFF173D2F) else Color.White.copy(alpha = .94f),
-                        contentColor = if (cloudsEnabled) Color.White else Color(0xFF173D2F)
-                    )
-                ) { Icon(Icons.Rounded.Cloud, contentDescription = if (cloudsEnabled) "Felhőréteg be" else "Felhőréteg ki") }
                 FilledIconButton(
                     onClick = { if (!loading) refreshToken++ },
                     enabled = !loading,
@@ -261,7 +256,7 @@ private fun mercatorLatitude(y:Double,z:Int):Double {
         Box(Modifier.size(7.dp).background(color,RoundedCornerShape(2.dp)));Text(label,color=Color(0xFF526158),fontSize=8.sp)
     }
 }
-@Composable private fun RadarMapView(latitude:Double,longitude:Double,frame:NativeRadarFrame?,showClouds:Boolean,refreshToken:Int,modifier:Modifier=Modifier) {
+@Composable private fun RadarMapView(latitude:Double,longitude:Double,frame:NativeRadarFrame?,refreshToken:Int,modifier:Modifier=Modifier) {
     val context=androidx.compose.ui.platform.LocalContext.current
     // Vojvodina is the default radar viewport; users can pan and zoom freely.
     var zoom by remember { mutableIntStateOf(9) }
@@ -270,8 +265,6 @@ private fun mercatorLatitude(y:Double,z:Int):Double {
     var centerLon by remember(latitude, longitude) { mutableDoubleStateOf(longitude) }
     var canvasSize by remember{mutableStateOf(IntSize.Zero)}
     var tiles by remember{mutableStateOf<Map<String,Bitmap>>(emptyMap())}
-    var cloudBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var cloudLoading by remember { mutableStateOf(false) }
     val specs=remember(zoom,centerLat,centerLon,canvasSize) {
         if(canvasSize.width<=0||canvasSize.height<=0) emptyList() else {
             val c=mercatorPoint(centerLat,centerLon,zoom);val left=c.x-canvasSize.width/2.0;val top=c.y-canvasSize.height/2.0
@@ -282,18 +275,6 @@ private fun mercatorLatitude(y:Double,z:Int):Double {
     }
     LaunchedEffect(specs) {
         if(specs.isNotEmpty()) tiles=specs.mapNotNull{t->OSMTileCache.load(context,t)?.let{t.key to it}}.toMap()
-    }
-    LaunchedEffect(zoom, centerLat, centerLon, canvasSize, showClouds, refreshToken) {
-        if (!showClouds || canvasSize.width <= 0 || canvasSize.height <= 0) {
-            cloudBitmap = null
-        } else {
-            delay(450L)
-            cloudLoading = true
-            cloudBitmap = withContext(Dispatchers.IO) {
-                SatelliteCloudRepository.load(centerLat, centerLon, zoom, canvasSize.width, canvasSize.height)
-            }
-            cloudLoading = false
-        }
     }
     Box(modifier.background(Color(0xFFE8F0E9)).pointerInput(Unit) {
         detectTransformGestures { _, pan, gestureScale, _ ->
@@ -327,9 +308,6 @@ private fun mercatorLatitude(y:Double,z:Int):Double {
             val c=mercatorPoint(centerLat,centerLon,zoom);val ox=c.x-size.width/2.0;val oy=c.y-size.height/2.0
             drawRect(Color(0xFFE8F0E9))
             specs.forEach{t->tiles[t.key]?.let{bmp->drawImage(bmp.asImageBitmap(),dstOffset=IntOffset((t.drawX*256.0-ox).toInt(),(t.y*256.0-oy).toInt()),dstSize=IntSize(256,256))}}
-            cloudBitmap?.let { cloud ->
-                drawImage(cloud.asImageBitmap(), dstOffset = IntOffset.Zero, dstSize = IntSize(size.width.toInt(), size.height.toInt()), alpha = 0.48f)
-            }
             if(frame!=null) {
                 val l=mercatorPoint(centerLat,frame.west,zoom).x-ox;val r=mercatorPoint(centerLat,frame.east,zoom).x-ox
                 val top=mercatorPoint(frame.north,centerLon,zoom).y-oy;val bottom=mercatorPoint(frame.south,centerLon,zoom).y-oy
@@ -339,11 +317,11 @@ private fun mercatorLatitude(y:Double,z:Int):Double {
                 drawCircle(Color(0xFF173D2F),9.dp.toPx(),marker,style=Stroke(width=2.dp.toPx()));drawCircle(Color.White,3.dp.toPx(),marker)
             }
         }
-        // Keep map zoom controls on the left, below Back. The cloud/refresh
-        // actions stay on the upper-right, so the two control groups never overlap.
+        // Zoom controls stay at the right-middle; Back and refresh remain
+        // in the top corners, separate from the playback panel below the map.
         Column(
-            Modifier.align(Alignment.TopStart)
-                .padding(top = 64.dp, start = 8.dp)
+            Modifier.align(Alignment.CenterEnd)
+                .padding(end = 8.dp)
                 .width(44.dp)
                 .background(Color.White.copy(alpha = .94f), RoundedCornerShape(9.dp)),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -360,9 +338,6 @@ private fun mercatorLatitude(y:Double,z:Int):Double {
                 contentPadding = PaddingValues(0.dp)
             ) { Text("−", fontSize = 20.sp, color = Color(0xFF173D2F)) }
         }
-        if (cloudLoading) {
-            CircularProgressIndicator(Modifier.align(Alignment.BottomEnd).padding(10.dp).size(20.dp), strokeWidth = 2.dp, color = Color(0xFF287A55))
-        }
         Text(
             "Contains modified EUMETSAT Meteosat data 2026 · © OpenStreetMap contributors",
             Modifier.align(Alignment.BottomStart).padding(5.dp)
@@ -375,88 +350,18 @@ private fun mercatorLatitude(y:Double,z:Int):Double {
 }
 
 
-private object SatelliteCloudRepository {
-    private const val WMS = "https://view.eumetsat.int/geoserver/ows"
-
-    suspend fun load(centerLat: Double, centerLon: Double, zoom: Int, width: Int, height: Int): Bitmap? =
-        withContext(Dispatchers.IO) {
-            val center = mercatorPoint(centerLat, centerLon, zoom)
-            val left = center.x - width / 2.0
-            val right = center.x + width / 2.0
-            val top = center.y - height / 2.0
-            val bottom = center.y + height / 2.0
-            val world = 256.0 * (1 shl zoom)
-            val west = (left / world * 360.0 - 180.0).coerceIn(-79.0, 79.0)
-            val east = (right / world * 360.0 - 180.0).coerceIn(-79.0, 79.0)
-            val north = mercatorLatitude(top.coerceIn(0.0, world), zoom).coerceIn(-67.5, 67.5)
-            val south = mercatorLatitude(bottom.coerceIn(0.0, world), zoom).coerceIn(-67.5, 67.5)
-            if (east <= west || north <= south) return@withContext null
-            val scale = min(1.0, 1200.0 / max(width, height).toDouble())
-            val outWidth = (width * scale).toInt().coerceAtLeast(1)
-            val outHeight = (height * scale).toInt().coerceAtLeast(1)
-            val bbox = "$west,$south,$east,$north"
-            // Use actual Meteosat imagery, not the coarse green cloud-class mask.
-            // Natural-colour RGB shows cloud texture by day; IR10.8 works at night.
-            val layer = if (LocalTime.now().hour in 7..17) {
-                "msg_fes%3Argb_natural"
-            } else {
-                "msg_fes%3Air108"
-            }
-            val request = "$WMS?service=WMS&request=GetMap&version=1.1.1" +
-                "&layers=$layer&styles=&srs=EPSG%3A4326" +
-                "&bbox=$bbox&width=$outWidth&height=$outHeight" +
-                "&format=image%2Fpng&transparent=true"
-            try {
-                val connection = (URL(request).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 12000
-                    readTimeout = 20000
-                    setRequestProperty("User-Agent", "JUMARA.ai Android weather map")
-                    setRequestProperty("Accept", "image/png")
-                }
-                try {
-                    if (connection.responseCode !in 200..299) return@withContext null
-                    val source = connection.inputStream.use { BitmapFactory.decodeStream(it) }
-                        ?: return@withContext null
-
-                    // The WMS image is in geographic (lon/lat) coordinates, while
-                    // the map canvas is Web Mercator. Reproject each output row so
-                    // cloud pixels line up with the OSM basemap instead of being
-                    // vertically stretched at Vojvodina's latitude.
-                    val renderScale = min(1.0, 1400.0 / max(width, height).toDouble())
-                    val renderWidth = (width * renderScale).toInt().coerceAtLeast(1)
-                    val renderHeight = (height * renderScale).toInt().coerceAtLeast(1)
-                    val sourcePixels = IntArray(source.width * source.height)
-                    source.getPixels(sourcePixels, 0, source.width, 0, 0, source.width, source.height)
-                    val outputPixels = IntArray(renderWidth * renderHeight)
-                    for (y in 0 until renderHeight) {
-                        val mercatorY = top + (y + 0.5) / renderHeight * (bottom - top)
-                        val latitude = mercatorLatitude(mercatorY.coerceIn(0.0, world), zoom)
-                        val sourceY = (((north - latitude) / (north - south)) * source.height)
-                            .toInt().coerceIn(0, source.height - 1)
-                        for (x in 0 until renderWidth) {
-                            val sourceX = (x.toDouble() / renderWidth * source.width)
-                                .toInt().coerceIn(0, source.width - 1)
-                            outputPixels[y * renderWidth + x] = sourcePixels[sourceY * source.width + sourceX]
-                        }
-                    }
-                    Bitmap.createBitmap(outputPixels, renderWidth, renderHeight, Bitmap.Config.ARGB_8888)
-                } finally {
-                    connection.disconnect()
-                }
-            } catch (_: Exception) {
-                null
-            }
-        }
-}
-
 private object NativeOperaRadarRepository {
     private const val BASE = "https://api.meteogate.eu/eu-eumetnet-weather-radar"
     private const val OPERA_ID = "0-20010-0-OPERA"
     private val utc = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm'Z'").withZone(ZoneOffset.UTC)
     private val fileTime = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmm")
 
-    suspend fun load(context: Context, latitude: Double, longitude: Double): List<NativeRadarFrame> =
-        withContext(Dispatchers.IO) {
+    suspend fun load(
+        context: Context,
+        latitude: Double,
+        longitude: Double,
+        onFramesAvailable: suspend (List<NativeRadarFrame>) -> Unit
+    ): List<NativeRadarFrame> = withContext(Dispatchers.IO) {
             val now = Instant.now().minusSeconds(5 * 60L)
             val start = now.minusSeconds(2 * 60 * 60L)
             val query = "datetime=${enc(utc.format(start) + "/" + utc.format(now))}" +
@@ -467,18 +372,24 @@ private object NativeOperaRadarRepository {
                 links.optJSONObject(index)?.takeIf {
                     it.optString("rel") == "items" && it.optString("type") == "application/x-odim"
                 }?.optString("href")?.takeIf { it.startsWith("https://") }
-            }.distinct().sortedBy { href -> Regex("@(\\d{8}T\\d{4})@").find(href)?.groupValues?.get(1).orEmpty() }.takeLast(12)
+            }.distinct()
+                .sortedBy { href -> Regex("@(\\d{8}T\\d{4})@").find(href)?.groupValues?.get(1).orEmpty() }
+                .takeLast(8)
             if (files.isEmpty()) throw IllegalStateException("Nem érkezett OPERA HDF5 fájl")
             val decodedFrames = mutableListOf<NativeRadarFrame>()
             var failedFrames = 0
-            files.forEach { href ->
+            // Fetch the newest observation first, so a real radar image appears
+            // without waiting for the entire animation history.
+            files.asReversed().forEach { href ->
                 var file: File? = null
                 try {
                     file = downloadHdf5(context, href)
-                    decodedFrames += decodeFrame(file, href, latitude, longitude)
+                    decodedFrames.add(0, decodeFrame(file, href, latitude, longitude))
+                    val snapshot = decodedFrames.toList()
+                    withContext(Dispatchers.Main) { onFramesAvailable(snapshot) }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (_: Exception) {
-                    // A single damaged or unavailable timestamp must not discard
-                    // the other usable observations in the animation sequence.
                     failedFrames++
                 } finally {
                     file?.delete()
