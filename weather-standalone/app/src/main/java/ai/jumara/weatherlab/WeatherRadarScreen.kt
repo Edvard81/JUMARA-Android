@@ -462,30 +462,48 @@ private object NativeOperaRadarRepository {
             val query = "datetime=${enc(utc.format(start) + "/" + utc.format(now))}" +
                 "&f=CoverageJSON&standard_name=RATE&method=comp&format=ODIM"
             val metadata = requestJson("$BASE/collections/observations/locations/$OPERA_ID?$query")
-            val links = metadata.optJSONArray("links") ?: throw IllegalStateException("Az OPERA nem adott fájllistát")
+            val links = metadata.optJSONArray("links")
+                ?: throw IllegalStateException("Az OPERA válaszából hiányzik a links lista. Válaszmezők: ${metadata.keys().asSequence().toList().joinToString()}")
+            // ORD permits both rel="item" and rel="items". Older app builds
+            // accepted only the plural form, which silently discarded valid
+            // HDF5 links returned by providers using the singular form.
             val files = (0 until links.length()).mapNotNull { index ->
-                links.optJSONObject(index)?.takeIf {
-                    it.optString("rel") == "items" && it.optString("type") == "application/x-odim"
-                }?.optString("href")?.takeIf { it.startsWith("https://") }
-            }.distinct().sortedBy { href -> Regex("@(\\d{8}T\\d{4})@").find(href)?.groupValues?.get(1).orEmpty() }.takeLast(12)
-            if (files.isEmpty()) throw IllegalStateException("Nem érkezett OPERA HDF5 fájl")
+                val link = links.optJSONObject(index) ?: return@mapNotNull null
+                val rel = link.optString("rel").lowercase()
+                val href = link.optString("href")
+                val mime = link.optString("type").substringBefore(';').lowercase()
+                val isDataItem = rel == "item" || rel == "items"
+                val isOdimPayload = mime.contains("odim") || mime.contains("hdf5") ||
+                    href.substringBefore('?').lowercase().let { it.endsWith(".h5") || it.endsWith(".hdf5") }
+                href.takeIf { isDataItem && isOdimPayload && it.startsWith("https://") }
+            }.distinct().sortedBy { href ->
+                Regex("@(\\d{8}T\\d{4})@").find(href)?.groupValues?.get(1).orEmpty()
+            }.takeLast(12)
+            if (files.isEmpty()) {
+                val linkSummary = (0 until links.length()).mapNotNull { i ->
+                    links.optJSONObject(i)?.let { "rel=${it.optString("rel")}, type=${it.optString("type")}, href=${it.optString("href").take(100)}" }
+                }.take(8).joinToString("; ")
+                throw IllegalStateException("Az OPERA nem adott felismerhető HDF5 radar-fájlt. Linkek: ${linkSummary.ifBlank { "nincs adatlink" }}")
+            }
             val decodedFrames = mutableListOf<NativeRadarFrame>()
             var failedFrames = 0
+            var firstFrameError: String? = null
             files.forEach { href ->
                 var file: File? = null
                 try {
                     file = downloadHdf5(context, href)
                     decodedFrames += decodeFrame(file, href, latitude, longitude)
-                } catch (_: Exception) {
-                    // A single damaged or unavailable timestamp must not discard
-                    // the other usable observations in the animation sequence.
+                } catch (error: Exception) {
+                    // One damaged timestamp must not discard the other frames,
+                    // but retain the first reason for a useful on-device diagnosis.
                     failedFrames++
+                    if (firstFrameError == null) firstFrameError = error.message ?: error.javaClass.simpleName
                 } finally {
                     file?.delete()
                 }
             }
             if (decodedFrames.isEmpty()) {
-                throw IllegalStateException("Az OPERA fájlok letöltődtek, de egyik időpont sem volt feldolgozható ($failedFrames hibás képkocka).")
+                throw IllegalStateException("Az OPERA ${files.size} fájllinket adott, de egyik képkocka sem dolgozható fel ($failedFrames hiba). Első hiba: ${firstFrameError ?: "ismeretlen"}")
             }
             decodedFrames
         }
