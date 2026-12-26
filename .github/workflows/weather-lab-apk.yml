@@ -41,20 +41,57 @@ jobs:
           test -f weather-standalone/settings.gradle.kts
           test -f weather-standalone/app/build.gradle.kts
           test -f weather-standalone/app/src/main/AndroidManifest.xml
+          test -s signing/jumara-release-v2.jks.enc.b64
 
-      - name: Build debug APK
+      - name: Restore persistent signing key
+        if: github.event_name != 'pull_request'
+        env:
+          JUMARA_SIGNING_PASSWORD: ${{ secrets.JUMARA_SIGNING_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${JUMARA_SIGNING_PASSWORD}" ]; then
+            echo "::error::JUMARA_SIGNING_PASSWORD is not configured."
+            exit 1
+          fi
+          mkdir -p signing
+          base64 --decode signing/jumara-release-v2.jks.enc.b64 | openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -md sha256 -out signing/jumara-release.jks -pass env:JUMARA_SIGNING_PASSWORD
+          keytool -list -keystore signing/jumara-release.jks -storepass "${JUMARA_SIGNING_PASSWORD}" -alias jumara-release >/dev/null
+
+      - name: Build release APK
+        if: github.event_name != 'pull_request'
+        env:
+          JUMARA_SIGNING_PASSWORD: ${{ secrets.JUMARA_SIGNING_PASSWORD }}
+        run: gradle --no-daemon --stacktrace -p weather-standalone :app:assembleRelease
+
+      - name: Build debug APK for pull request validation
+        if: github.event_name == 'pull_request'
         run: gradle --no-daemon --stacktrace -p weather-standalone :app:assembleDebug
 
       - name: Verify APK
         run: |
-          test -s weather-standalone/app/build/outputs/apk/debug/app-debug.apk
-          ls -lh weather-standalone/app/build/outputs/apk/debug/app-debug.apk
+          if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
+            APK="weather-standalone/app/build/outputs/apk/debug/app-debug.apk"
+          else
+            APK="weather-standalone/app/build/outputs/apk/release/app-release.apk"
+          fi
+          test -s "$APK"
+          ls -lh "$APK"
 
-      - name: Upload installable APK
+      - name: Upload pull request validation APK
+        if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
         with:
-          name: jumara-weather-lab-debug
+          name: jumara-weather-lab-pr-debug
           path: weather-standalone/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload signed installable APK
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: jumara-weather-lab-release
+          path: weather-standalone/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -66,5 +103,5 @@ jobs:
           name: JUMARA Weather Lab build #${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           prerelease: true
-          files: weather-standalone/app/build/outputs/apk/debug/app-debug.apk
+          files: weather-standalone/app/build/outputs/apk/release/app-release.apk
           fail_on_unmatched_files: true
