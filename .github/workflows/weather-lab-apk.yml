@@ -54,11 +54,8 @@ jobs:
             exit 1
           fi
           mkdir -p signing
-          base64 --decode signing/jumara-release-v2.jks.enc.b64 | \\
-            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -md sha256 \\
-            -out signing/jumara-release.jks -pass env:JUMARA_SIGNING_PASSWORD
-          keytool -list -keystore signing/jumara-release.jks \\
-            -storepass "${JUMARA_SIGNING_PASSWORD}" -alias jumara-release >/dev/null
+          base64 --decode signing/jumara-release-v2.jks.enc.b64 | openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -md sha256 -out signing/jumara-release.jks -pass env:JUMARA_SIGNING_PASSWORD
+          keytool -list -keystore signing/jumara-release.jks -storepass "${JUMARA_SIGNING_PASSWORD}" -alias jumara-release >/dev/null
 
       - name: Build release APK
         if: github.event_name != 'pull_request'
@@ -80,12 +77,22 @@ jobs:
           test -s "$APK"
           ls -lh "$APK"
 
-      - name: Upload installable APK
+      - name: Upload pull request validation APK
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: jumara-weather-lab-pr-debug
+          path: weather-standalone/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload signed installable APK
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: jumara-weather-lab-release
           path: weather-standalone/app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: ${{ github.event_name == 'pull_request' && 'ignore' || 'error' }}
+          if-no-files-found: error
           retention-days: 14
 
       - name: Publish direct APK download
