@@ -4,6 +4,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val weatherBuildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 26
+
 android {
     namespace = "ai.jumara.weatherlab"
     compileSdk = 35
@@ -12,9 +14,25 @@ android {
         applicationId = "ai.jumara.weatherlab"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.1.3"
-        buildConfigField("int", "WEATHER_BUILD_NUMBER", "${System.getenv("GITHUB_RUN_NUMBER") ?: "18"}")
+        versionCode = weatherBuildNumber
+        versionName = "0.1.$weatherBuildNumber"
+        buildConfigField("int", "WEATHER_BUILD_NUMBER", weatherBuildNumber.toString())
+    }
+
+    signingConfigs {
+        create("release") {
+            storeFile = rootProject.file("../signing/jumara-release.jks")
+            storePassword = System.getenv("JUMARA_SIGNING_PASSWORD") ?: ""
+            keyAlias = "jumara-release"
+            keyPassword = System.getenv("JUMARA_SIGNING_PASSWORD") ?: ""
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+        }
     }
 
     buildFeatures {
